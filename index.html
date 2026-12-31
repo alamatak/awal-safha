@@ -413,6 +413,23 @@ button{font-family:inherit}
     st.code[L.n][idx] = val;
   }
 
+  /* صورة الدرس جوه التطبيق. المعاينة معزولة (sandbox) فمش بتوصل لذاكرة التطبيق،
+     فبنحط الصورة نفسها جوه الكود وقت التشغيل بس. النص في المحرر بيفضل زي ما هو. */
+  var PHOTO = null;
+  (function loadPhoto(){
+    try{
+      fetch("photo.png").then(function(r){ return r.blob(); }).then(function(b){
+        var fr = new FileReader();
+        fr.onload = function(){ PHOTO = fr.result; };
+        fr.readAsDataURL(b);
+      }).catch(function(){});
+    }catch(e){}
+  })();
+  function forPreview(code){
+    if(!PHOTO) return code;
+    return code.split("photo.png").join(PHOTO);
+  }
+
   function wireEditor(L){
     var ta = document.getElementById("edcode");
     var pv = document.getElementById("edpv");
@@ -422,7 +439,7 @@ button{font-family:inherit}
     ta.value = currentCode(L);
 
     function run(){
-      pv.srcdoc = ta.value;
+      pv.srcdoc = forPreview(ta.value);
     }
     runBtn.addEventListener("click", run);
     ta.addEventListener("input", function(){
@@ -567,7 +584,7 @@ button{font-family:inherit}
     for(var k in quizSel){ if(quizSel[k]) any = true; }
     if(!quizSelInit){
       quizSelInit = true;
-      for(var i=0;i<LESSONS.length;i++){ if(unlocked(LESSONS[i].n)){ quizSel[LESSONS[i].n] = isDone(LESSONS[i].n); } }
+      for(var i=0;i<LESSONS.length;i++){ if(unlocked(LESSONS[i].n)){ quizSel[LESSONS[i].n] = true; } }
     }
     var pool = poolFor(quizSel);
     var h = '<header class="hero"><span class="kicker">اختبار</span><h1>تعالى نشوف حفظت إيه</h1>'
