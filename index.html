@@ -326,6 +326,7 @@ button{font-family:inherit}
     h += '<div class="tiles">'
        + '<a class="tile xp" href="#/quiz"><span class="tt">اختبار</span><span class="ts">اختار حصص وتعالى نشوف</span><span class="tv">'+ar(st.xp)+' XP</span></a>'
        + '<a class="tile mis" href="#/mistakes"><span class="tt">غلطاتي</span><span class="ts">راجع اللي غلطت فيه</span><span class="tv">'+ar(st.wrong.length)+'</span></a>'
+       + '<a class="tile" href="#/editor" style="grid-column:1/-1"><span class="tt">المحرر</span><span class="ts">اكتب صفحتك في ملفين، وشوفها، وابعتها</span><span class="tv">✎</span></a>'
        + '</div>';
     h += '<div class="cards">';
     for(var i=0;i<LESSONS.length;i++){
@@ -363,7 +364,6 @@ button{font-family:inherit}
   }
 
   /* ---------- الحصة ---------- */
-  var edState = {n:0, file:0};
 
   function viewLesson(n){
     var L = null;
@@ -379,7 +379,6 @@ button{font-family:inherit}
     }
     topmeta.textContent = "الحصة " + ar(n) + " من " + ar(LESSONS.length);
     document.title = L.title + " — أول صفحة";
-    edState = {n:n, file:0};
 
     var body = L.body;
     var marker = '<h2>امشي معايا خطوة خطوة</h2>';
@@ -391,13 +390,14 @@ button{font-family:inherit}
       + '<h1>' + esc(L.title) + '</h1><p class="goal">' + esc(L.goal) + '</p></header>';
     h += head;
     h += partsHTML(L);
-    h += editorHTML(L);
     h += tail;
     h += memoHTML(L);
+    h += '<section class="finish" style="border-color:rgba(111,155,255,.3)"><h2 style="font-size:20px">عايز تكتب بإيدك؟</h2>'
+      + '<p class="small">المحرر بقى شاشة لوحده: ملفين، ومعاينة، وزرار تبعتها بيه. افتحه وجرّب اللي اتعلمته.</p>'
+      + '<div class="nav"><a class="btn primary" href="#/editor">افتح المحرر ✎</a></div></section>';
     h += finishHTML(n);
     app.innerHTML = h;
 
-    wireEditor(L);
     wireCopy();
     var fin = app.querySelector("[data-test]");
     if(fin){ fin.addEventListener("click", function(){ lt = null; location.hash = "#/lesson/"+n+"/test"; viewLessonTest(n); }); }
@@ -408,18 +408,96 @@ button{font-family:inherit}
     window.scrollTo(0,0);
   }
 
-  function editorHTML(L){
-    var files = L.files;
-    var h = '<section class="eds" id="editor"><h2>جرّب بنفسك</h2>'
-      + '<p class="small">الكود جاهز قدامك. غيّر فيه، ودوس «شغّل»، وشوف صفحتك تحت.</p>';
-    if(files.length > 1){
-      h += '<div class="ed-tabs">';
-      for(var i=0;i<files.length;i++){
-        h += '<button type="button" class="ed-tab'+(i===0?' on':'')+'" data-file="'+i+'">'+esc(files[i].name)+'</button>';
-      }
-      h += '</div>';
+  /* ---------- المحرر: شاشة لوحدها، بره الحصص ---------- */
+  var edTab = 'html';
+  var UPLOAD_URL = ""; /* ← هنا بيتحط عنوان السيرفر لما يبقى جاهز */
+  var WORK_DEFAULT = {
+    html: '<!DOCTYPE html>\n<html lang="ar" dir="rtl">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>صفحتي</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>أنا ...</h1>\n  <p>اكتب هنا جملة عنك.</p>\n</body>\n</html>',
+    css: 'body {\n  background-color: #fdf6e3;\n  color: #22252b;\n  font-size: 20px;\n  text-align: center;\n}\n\nh1 {\n  color: #1c3f94;\n  font-size: 34px;\n}'
+  };
+
+  function dedentCss(s){
+    var lines = String(s == null ? "" : s).replace(/^\s*\n/, "").replace(/\s+$/, "").split("\n");
+    var min = Infinity;
+    for(var i=0;i<lines.length;i++){
+      if(lines[i].trim()){ var m = lines[i].match(/^[ \t]*/)[0].length; if(m < min) min = m; }
     }
+    if(min === Infinity || min === 0) return lines.join("\n");
+    for(var j=0;j<lines.length;j++){ lines[j] = lines[j].slice(Math.min(min, lines[j].length)); }
+    return lines.join("\n");
+  }
+  function splitDoc(code){
+    var html = String(code == null ? "" : code);
+    var css = "";
+    var m = html.match(/[ \t]*<style[^>]*>([\s\S]*?)<\/style>/i);
+    if(m){
+      css = dedentCss(m[1]);
+      html = html.replace(m[0], '  <link rel="stylesheet" href="style.css">');
+    }
+    return {html:html, css:css};
+  }
+  function combineDoc(html, css){
+    var h = String(html == null ? "" : html);
+    var styleTag = "<style>\n" + dedentCss(css) + "\n  </style>";
+    var link = /[ \t]*<link[^>]*href=["']style\.css["'][^>]*>/i;
+    if(link.test(h)) return h.replace(link, "  " + styleTag);
+    if(/<\/head>/i.test(h)) return h.replace(/<\/head>/i, "  " + styleTag + "\n</head>");
+    return h + "\n" + styleTag;
+  }
+  function tabHint(id){
+    if(id === 'css') return 'ده ملف الشكل لوحده. القواعد اللي فيه بتغيّر شكل العناصر اللي في index.html.';
+    if(id === 'single') return 'هنا الملفين مع بعض في ملف واحد: نفس القواعد بس جوه <style> في نفس الصفحة. نفس النتيجة، طريقة تانية.';
+    return 'ده ملف الصفحة. سطر <link rel="stylesheet" href="style.css"> هو اللي بيوصّل ملف الشكل.';
+  }
+
+  function workState(){
+    if(!st.work || typeof st.work !== 'object' || Array.isArray(st.work)){
+      st.work = {html:WORK_DEFAULT.html, css:WORK_DEFAULT.css, single:combineDoc(WORK_DEFAULT.html, WORK_DEFAULT.css)};
+    }
+    if(st.work.single == null) st.work.single = combineDoc(st.work.html, st.work.css);
+    return st.work;
+  }
+  function workValue(tab){
+    var w = workState();
+    if(tab === 'css') return w.css;
+    if(tab === 'single') return w.single;
+    return w.html;
+  }
+  function workSet(tab, val){
+    var w = workState();
+    if(tab === 'css'){ w.css = val; w.single = combineDoc(w.html, val); }
+    else if(tab === 'single'){ var p = splitDoc(val); w.single = val; w.html = p.html; w.css = p.css; }
+    else { w.html = val; w.single = combineDoc(val, w.css); }
+  }
+
+  function shareWorkFile(){
+    var w = workState();
+    if(edTab === 'css'){ saveAndShare('style.css', w.css); return; }
+    if(edTab === 'single'){ saveAndShare('index.html', w.single); return; }
+    saveAndShare('index.html', w.html);
+  }
+
+  function shareLink(url){
+    if(window.AndroidApp && window.AndroidApp.shareText){ window.AndroidApp.shareText(url); return; }
+    if(navigator.share){ navigator.share({text:url}).catch(function(){}); return; }
+    copyText(url, "اتنسخ اللينك ✓");
+  }
+
+  function viewEditor(){
+    topmeta.textContent = "المحرر";
+    document.title = "المحرر — أول صفحة";
+    workState();
+    var tabs = [{id:'html',label:'index.html'},{id:'css',label:'style.css'},{id:'single',label:'ملف واحد'}];
+    var h = '<header class="hero"><span class="kicker">المحرر</span><h1>اكتب صفحتك</h1>'
+      + '<p class="goal">صفحتك بقت ملفين: <code>index.html</code> فيه الكلام، و<code>style.css</code> فيه الشكل. تقدر تفتح كل واحد لوحده، وتشوفهم مع بعض في «ملف واحد».</p></header>';
+    h += '<section class="eds" id="editor">';
+    h += '<div class="ed-tabs">';
+    for(var i=0;i<tabs.length;i++){
+      h += '<button type="button" class="ed-tab'+(tabs[i].id === edTab ? ' on' : '')+'" data-tab="'+tabs[i].id+'">'+esc(tabs[i].label)+'</button>';
+    }
+    h += '</div>';
     h += '<textarea class="ed-code" id="edcode" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="soft" aria-label="محرر الكود"></textarea>';
+    h += '<p class="hint" id="edtype">'+esc(tabHint(edTab))+'</p>';
     h += '<div class="ed-actions">'
       +  '<button type="button" class="run" id="edrun">شغّل ▶</button>'
       +  '<button type="button" id="edcopy">نسخ الكل</button>'
@@ -428,19 +506,106 @@ button{font-family:inherit}
       +  '<button type="button" id="edsave">حفظ وشارك ⤴</button>'
       + '</div>';
     h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="edpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div>';
-    h += '<p class="hint">المعاينة دي شبه شاشة موبايل. اللي بتشوفه هنا هو اللي هيظهر للي يفتح صفحتك.</p>';
+    h += '<p class="hint">المعاينة بتحط الملفين مع بعض عشان تشوف الصفحة زي ما هي. الزرار «حفظ وشارك» بيبعت الملف اللي إنت فاتحه بس — لو عايز تبعت الصفحة كاملة في ملف واحد، افتح تبويب «ملف واحد» وشارك.</p>';
     h += '</section>';
-    return h;
-  }
 
-  function currentCode(L){
-    var saved = st.code[L.n];
-    if(saved && saved[edState.file] != null) return saved[edState.file];
-    return L.files[edState.file].code;
-  }
-  function setCode(L, idx, val){
-    if(!st.code[L.n]) st.code[L.n] = L.files.map(function(f){ return f.code; });
-    st.code[L.n][idx] = val;
+    if(UPLOAD_URL){
+      h += '<section class="memo" id="upload" style="background:rgba(111,155,255,.08);border-color:rgba(111,155,255,.32)">'
+        + '<h2 style="color:var(--blue)">ارفع صفحتك على النت</h2>'
+        + '<p class="small" style="margin:0 0 10px">اكتب اسمك، ودوس «ارفع الصفحة». هيطلعلك لينك على طول تبعته لأي حد. الرفع لوحده محتاج نت — باقي التطبيق شغال من غير نت.</p>'
+        + '<label class="small" for="upname" style="display:block;margin-bottom:6px">اسمك</label>'
+        + '<input id="upname" type="text" autocomplete="off" placeholder="اكتب اسمك" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:16px;padding:10px 12px">'
+        + '<div class="ed-actions"><button type="button" class="run" id="upgo">ارفع الصفحة ↑</button></div>'
+        + '<div id="upmsg" class="small" style="margin-top:8px"></div>'
+        + '</section>';
+    }
+    h += '<div class="nav" style="margin-top:16px"><a class="btn" href="#/">كل الحصص</a></div>';
+    app.innerHTML = h;
+
+    var ta = document.getElementById("edcode");
+    var pv = document.getElementById("edpv");
+    ta.value = workValue(edTab);
+
+    function run(){ pv.srcdoc = forPreview(workState().single); }
+    ta.addEventListener("input", function(){
+      workSet(edTab, ta.value);
+      clearTimeout(ta._t);
+      ta._t = setTimeout(save, 500);
+    });
+    ta.addEventListener("keydown", function(e){
+      if(e.key === "Tab"){
+        e.preventDefault();
+        var s = ta.selectionStart, epos = ta.selectionEnd;
+        ta.value = ta.value.slice(0,s) + "  " + ta.value.slice(epos);
+        ta.selectionStart = ta.selectionEnd = s + 2;
+        workSet(edTab, ta.value); save();
+      }
+    });
+    document.getElementById("edrun").addEventListener("click", run);
+    document.getElementById("edcopy").addEventListener("click", function(){ copyText(ta.value, "اتنسخ الكود كله ✓"); });
+    document.getElementById("edclear").addEventListener("click", function(){
+      ta.value = "";
+      workSet(edTab, ""); save();
+      pv.srcdoc = "";
+      ta.focus();
+      toast("المحرر فضي. اكتب من الأول، أو دوس «رجّع الكود الأصلي».");
+    });
+    document.getElementById("edreset").addEventListener("click", function(){
+      var orig = (edTab === 'css') ? WORK_DEFAULT.css : ((edTab === 'single') ? combineDoc(WORK_DEFAULT.html, WORK_DEFAULT.css) : WORK_DEFAULT.html);
+      ta.value = orig;
+      workSet(edTab, orig); save();
+      run();
+      toast("رجّعنا الكود الأصلي.");
+    });
+    document.getElementById("edsave").addEventListener("click", shareWorkFile);
+
+    var tabBtns = app.querySelectorAll(".ed-tab");
+    for(var t=0;t<tabBtns.length;t++){
+      tabBtns[t].addEventListener("click", function(){
+        workSet(edTab, ta.value);
+        save();
+        edTab = this.getAttribute("data-tab");
+        for(var j=0;j<tabBtns.length;j++){ tabBtns[j].classList.toggle("on", tabBtns[j] === this); }
+        ta.value = workValue(edTab);
+        var hint = document.getElementById("edtype");
+        if(hint) hint.textContent = tabHint(edTab);
+        run();
+        window.scrollTo(0, ta.getBoundingClientRect().top + window.scrollY - 70);
+      });
+    }
+
+    var upgo = document.getElementById("upgo");
+    if(upgo) upgo.addEventListener("click", function(){
+      var nameEl = document.getElementById("upname");
+      var msg = document.getElementById("upmsg");
+      var name = (nameEl.value || "").trim();
+      if(name.length < 2){ toast("اكتب اسمك الأول، عشان الصفحة تتحفظ باسمك."); nameEl.focus(); return; }
+      if(!UPLOAD_URL){ msg.textContent = "الرفع لسه مش متظبط. المدرس بيجهّزه، وبعدها هيشتغل على طول."; return; }
+      if(navigator.onLine === false){ msg.textContent = "الرفع محتاج نت. باقي المحرر شغال عادي من غير نت."; return; }
+      var w = workState();
+      msg.textContent = "بترفع...";
+      fetch(UPLOAD_URL, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({name: name, html: forPreview(w.html), css: w.css, v: 1})
+      }).then(function(r){ return r.json(); }).then(function(d){
+        if(d && d.ok && d.url){
+          msg.innerHTML = '<b style="color:var(--mint)">تمام! صفحتك على النت:</b>'
+            + '<div id="uplink" style="word-break:break-all;margin:6px 0 10px;color:#cfe0ff">' + esc(d.url) + '</div>'
+            + '<div class="ed-actions"><button type="button" class="run" id="upshare">ابعت اللينك على واتساب ⤴</button>'
+            + '<button type="button" id="upcopy">انسخ اللينك</button></div>';
+          document.getElementById("upshare").addEventListener("click", function(){ shareLink(d.url); });
+          document.getElementById("upcopy").addEventListener("click", function(){ copyText(d.url, "اتنسخ اللينك ✓"); });
+        } else {
+          msg.textContent = "الرفع ماقبلش" + (d && d.error ? ": " + d.error : ". جرّب تاني بعد شوية.");
+        }
+      }).catch(function(){
+        msg.textContent = "مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني.";
+      });
+    });
+
+    run();
+    window.scrollTo(0,0);
   }
 
   /* صورة الدرس جوه التطبيق. المعاينة معزولة (sandbox) فمش بتوصل لذاكرة التطبيق،
@@ -460,66 +625,6 @@ button{font-family:inherit}
     return code.split("photo.png").join(PHOTO);
   }
 
-  function wireEditor(L){
-    var ta = document.getElementById("edcode");
-    var pv = document.getElementById("edpv");
-    var runBtn = document.getElementById("edrun");
-    if(!ta || !pv) return;
-
-    ta.value = currentCode(L);
-
-    function run(){
-      pv.srcdoc = forPreview(ta.value);
-    }
-    runBtn.addEventListener("click", run);
-    ta.addEventListener("input", function(){
-      setCode(L, edState.file, ta.value);
-      clearTimeout(ta._t);
-      ta._t = setTimeout(save, 500);
-    });
-    ta.addEventListener("keydown", function(e){
-      if(e.key === "Tab"){
-        e.preventDefault();
-        var s = ta.selectionStart, epos = ta.selectionEnd;
-        ta.value = ta.value.slice(0,s) + "  " + ta.value.slice(epos);
-        ta.selectionStart = ta.selectionEnd = s + 2;
-        setCode(L, edState.file, ta.value); save();
-      }
-    });
-    document.getElementById("edcopy").addEventListener("click", function(){
-      copyText(ta.value, "اتنسخ الكود كله ✓");
-    });
-    document.getElementById("edclear").addEventListener("click", function(){
-      ta.value = "";
-      setCode(L, edState.file, ""); save();
-      pv.srcdoc = "";
-      ta.focus();
-      toast("المحرر فضي. اكتب من الأول، أو دوس «رجّع الكود الأصلي».");
-    });
-    document.getElementById("edreset").addEventListener("click", function(){
-      ta.value = L.files[edState.file].code;
-      setCode(L, edState.file, ta.value); save();
-      run();
-      toast("رجّعنا الكود الأصلي.");
-    });
-    var saveBtn = document.getElementById("edsave");
-    if(saveBtn){ saveBtn.addEventListener("click", function(){ saveAndShare(ta.value); }); }
-
-    var tabs = app.querySelectorAll(".ed-tab");
-    for(var i=0;i<tabs.length;i++){
-      tabs[i].addEventListener("click", function(){
-        var idx = +this.getAttribute("data-file");
-        setCode(L, edState.file, ta.value); save();
-        edState.file = idx;
-        for(var j=0;j<tabs.length;j++){ tabs[j].classList.toggle("on", j === idx); }
-        ta.value = currentCode(L);
-        run();
-        window.scrollTo(0, ta.getBoundingClientRect().top + window.scrollY - 70);
-      });
-    }
-    run();
-  }
-
   function copyText(txt, okMsg){
     function fallback(){
       var t = document.createElement("textarea");
@@ -535,8 +640,7 @@ button{font-family:inherit}
 
   /* يحوّل اللي في المحرر لملف index.html حقيقي، ينزّله، وبعدها يفتح شير شيت النظام
      لو المتصفح بيدعمه. جوه تطبيق أندرويد بنسلّم الشغل للنظام نفسه (أضمن بكتير). */
-  function saveAndShare(code){
-    var name = "index.html";
+  function saveAndShare(name, code){
     if(window.AndroidApp && window.AndroidApp.saveAndShare){
       var res = null;
       try{ res = JSON.parse(window.AndroidApp.saveAndShare(name, code)); }catch(e){ res = null; }
@@ -828,13 +932,13 @@ button{font-family:inherit}
     return String(s || "").replace(/\s+/g, "").replace(/;+$/, "").toLowerCase();
   }
 
-  function checkTask(code, must){
+  function checkTask(html, css, must){
     var missing = [];
     var doc = null;
-    try{ doc = new DOMParser().parseFromString(String(code || ""), "text/html"); }catch(e){ doc = null; }
+    try{ doc = new DOMParser().parseFromString(String(html || ""), "text/html"); }catch(e){ doc = null; }
     if(!doc) return ["مش قادر أقرا الكود. اتأكد إن التاجات مقفولة صح."];
     var styleEl = doc.querySelector("style");
-    var css = styleEl ? normCss(styleEl.textContent) : "";
+    var cssAll = normCss(String(css || "") + " " + (styleEl ? styleEl.textContent : ""));
     for(var i=0;i<must.length;i++){
       var m = must[i];
       if(m.sel){
@@ -845,11 +949,12 @@ button{font-family:inherit}
         if(m.text && !String(els[0].textContent || "").trim()){ missing.push(m.label); continue; }
         if(m.contains && normAr(els[0].textContent).indexOf(normAr(m.contains)) === -1){ missing.push(m.label); continue; }
       } else if(m.css){
-        if(css.indexOf(normCss(m.css)) === -1) missing.push(m.label);
+        if(cssAll.indexOf(normCss(m.css)) === -1) missing.push(m.label);
       }
     }
     return missing;
   }
+
 
   function startLessonTest(n){
     var L = lessonByN(n);
@@ -860,9 +965,14 @@ button{font-family:inherit}
     }
     pool = shuffle(pool.slice()).slice(0, 8);
     var tasks = (L.tasks || []).slice(0, 2);
-    var code = [];
-    for(var k=0;k<tasks.length;k++){ code.push(tasks[k].start || ""); }
-    lt = {n:n, idx:0, items:pool, answers:[], tasks:tasks, tIdx:0, code:code, taskOk:[], miss:null};
+    var lessonCss = (L.files[0] && L.files[0].css) || "";
+    var buf = [];
+    for(var k=0;k<tasks.length;k++){
+      var t = tasks[k], hasSel = false;
+      for(var m=0;m<(t.must || []).length;m++){ if(t.must[m].sel) hasSel = true; }
+      buf.push({html:t.start || "", css:(t.startCss != null ? t.startCss : lessonCss), tab:(hasSel ? 'html' : 'css')});
+    }
+    lt = {n:n, idx:0, items:pool, answers:[], tasks:tasks, tIdx:0, buf:buf, taskOk:[], miss:null};
     viewLessonTest(n);
   }
 
@@ -933,14 +1043,24 @@ button{font-family:inherit}
     window.scrollTo(0,0);
   }
 
+
   function renderTestTask(L){
     topmeta.textContent = "اختبار الحصة " + ar(L.n) + " · مهمة";
     document.title = "اختبار الحصة " + ar(L.n) + " — أول صفحة";
     var t = lt.tasks[lt.tIdx];
+    var buf = lt.buf[lt.tIdx];
     var h = '<div class="qwrap">' + testMeta(L);
     h += '<p class="qtext">' + esc(t.q) + '</p>';
     h += '<p class="hint">' + esc(t.hint || "") + '</p>';
-    h += '<div class="taskbox"><textarea class="ed-code" id="tcode" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="soft" dir="ltr">' + esc(lt.code[lt.tIdx]) + '</textarea>';
+    h += '<div class="taskbox">';
+    h += '<div class="ed-tabs">'
+       + '<button type="button" class="ed-tab' + (buf.tab === 'html' ? ' on' : '') + '" data-ttab="html">index.html</button>'
+       + '<button type="button" class="ed-tab' + (buf.tab === 'css' ? ' on' : '') + '" data-ttab="css">style.css</button>'
+       + '</div>';
+    h += '<textarea class="ed-code" id="tcode" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="soft" dir="ltr">' + esc(buf[buf.tab]) + '</textarea>';
+    h += '<p class="hint">' + (buf.tab === 'css'
+        ? 'القواعد هنا بتتطبق على الصفحة اللي في تبويب index.html.'
+        : 'الكلام هنا هو الصفحة. لو محتاج تغيّر الشكل، دوس تبويب style.css.') + '</p>';
     h += '<div class="ed-actions"><button type="button" class="run" id="tcheck">صحّح إجابتي ✓</button><button type="button" id="trun">شغّل وشوف</button></div>';
     h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="tpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div></div>';
 
@@ -960,14 +1080,23 @@ button{font-family:inherit}
 
     var ta = document.getElementById("tcode");
     var pv = document.getElementById("tpv");
-    ta.addEventListener("input", function(){ lt.code[lt.tIdx] = ta.value; });
+    ta.addEventListener("input", function(){ buf[buf.tab] = ta.value; });
+    var ttabs = app.querySelectorAll("[data-ttab]");
+    for(var j=0;j<ttabs.length;j++){
+      ttabs[j].addEventListener("click", function(){
+        buf[buf.tab] = ta.value;
+        buf.tab = this.getAttribute("data-ttab");
+        renderTestTask(L);
+        window.scrollTo(0,0);
+      });
+    }
     document.getElementById("trun").addEventListener("click", function(){
-      lt.code[lt.tIdx] = ta.value;
-      pv.srcdoc = forPreview(ta.value);
+      buf[buf.tab] = ta.value;
+      pv.srcdoc = forPreview(combineDoc(buf.html, buf.css));
     });
     document.getElementById("tcheck").addEventListener("click", function(){
-      lt.code[lt.tIdx] = ta.value;
-      lt.miss = checkTask(ta.value, t.must || []);
+      buf[buf.tab] = ta.value;
+      lt.miss = checkTask(buf.html, buf.css, t.must || []);
       if(!lt.miss.length){ lt.taskOk[lt.tIdx] = 1; }
       renderTestTask(L);
       window.scrollTo(0,0);
@@ -1052,6 +1181,7 @@ button{font-family:inherit}
   /* ---------- الراوتر ---------- */
   function route(){
     var hash = location.hash || "#/";
+    if(hash.indexOf("#/editor") === 0){ viewEditor(); return; }
     var mt = hash.match(/^#\/lesson\/(\d+)\/test/);
     if(mt){ viewLessonTest(+mt[1]); return; }
     var m = hash.match(/^#\/lesson\/(\d+)/);
