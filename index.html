@@ -259,6 +259,21 @@ button{font-family:inherit}
 .mcard .ma.good{color:#bff5e1}
 .mcard .me{font-size:14.5px;color:var(--muted);margin:8px 0 0}
 @media (min-width:760px){ .phone iframe{height:460px} }
+/* أجزاء الصفحة واللي لازم يتحفظ */
+.parts h2{margin-top:30px}
+.pcard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+.ptag{display:inline-block;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13.5px;color:#cfe0ff;
+  background:rgba(111,155,255,.14);border:1px solid rgba(111,155,255,.28);border-radius:8px;padding:2px 9px;margin-bottom:8px;direction:ltr}
+.pwhat{margin:0;font-size:16.5px}
+.pwhy{margin:6px 0 0;font-size:15.5px;color:var(--muted)}
+.memo{background:rgba(255,207,107,.07);border:1px solid rgba(255,207,107,.30);border-radius:14px;padding:14px 16px;margin:22px 0}
+.memo h2{margin:0 0 6px;font-size:19px;color:var(--gold)}
+.memo ul{margin:8px 0 0;padding-inline-start:20px}
+.memo li{font-size:16.5px;margin:6px 0}
+.taskbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px;margin:12px 0}
+.missing{background:rgba(255,120,120,.09);border:1px solid rgba(255,120,120,.32);border-radius:12px;padding:10px 14px;margin:10px 0}
+.missing ul{margin:6px 0 0;padding-inline-start:20px}
+.missing li{margin:4px 0;font-size:16px}
 </style>
 </head>
 <body>
@@ -325,7 +340,7 @@ button{font-family:inherit}
         inner += '<span class="lstat"><b>افتح الحصة</b></span></span>';
         h += '<a class="'+cls+'" href="#/lesson/'+n+'">'+inner+'</a>';
       } else {
-        inner += '<span class="lstat">'+lockSVG()+'مقفولة — خلّص الحصة '+ar(n-1)+' الأول</span></span>';
+        inner += '<span class="lstat">'+lockSVG()+'مقفولة — نجّح في اختبار الحصة '+ar(n-1)+'</span></span>';
         h += '<div class="'+cls+'" data-locked="'+n+'" role="button" tabindex="0">'+inner+'</div>';
       }
     }
@@ -337,7 +352,7 @@ button{font-family:inherit}
         var n = +el.getAttribute("data-locked");
         el.classList.add("shake");
         setTimeout(function(){ el.classList.remove("shake"); }, 400);
-        toast("لسه مقفولة. خلّص الحصة " + ar(n-1) + " الأول.");
+        toast("لسه مقفولة. لازم تنجح في اختبار الحصة " + ar(n-1) + ".");
       });
     });
     window.scrollTo(0,0);
@@ -357,7 +372,7 @@ button{font-family:inherit}
     if(!unlocked(n)){
       topmeta.textContent = "الحصة " + ar(n) + " من " + ar(LESSONS.length);
       app.innerHTML = '<div class="finish" style="margin-top:40px"><div class="tick">🔒</div>'
-        + '<h2>الحصة دي مقفولة</h2><p class="small">لازم تخلّص الحصة ' + ar(n-1) + ' الأول، وبعدها هتفتح لوحدها.</p>'
+        + '<h2>الحصة دي مقفولة</h2><p class="small">لازم تنجح في اختبار الحصة ' + ar(n-1) + ' الأول، وبعدها هتفتح لوحدها.</p>'
         + '<a class="btn primary" href="#/">رجّعني للحصص</a></div>';
       window.scrollTo(0,0);
       return;
@@ -375,15 +390,19 @@ button{font-family:inherit}
     var h = '<header class="hero"><span class="kicker">الحصة ' + ar(n) + ' من ' + ar(LESSONS.length) + '</span>'
       + '<h1>' + esc(L.title) + '</h1><p class="goal">' + esc(L.goal) + '</p></header>';
     h += head;
+    h += partsHTML(L);
     h += editorHTML(L);
     h += tail;
+    h += memoHTML(L);
     h += finishHTML(n);
     app.innerHTML = h;
 
     wireEditor(L);
     wireCopy();
-    var fin = app.querySelector("[data-finish]");
-    if(fin){ fin.addEventListener("click", function(){ finishLesson(n); }); }
+    var fin = app.querySelector("[data-test]");
+    if(fin){ fin.addEventListener("click", function(){ lt = null; location.hash = "#/lesson/"+n+"/test"; viewLessonTest(n); }); }
+    var rt = app.querySelector("[data-retest]");
+    if(rt){ rt.addEventListener("click", function(e){ e.preventDefault(); lt = null; location.hash = "#/lesson/"+n+"/test"; viewLessonTest(n); }); }
     var nx = app.querySelector("[data-next]");
     if(nx){ nx.addEventListener("click", function(e){ e.preventDefault(); location.hash = "#/lesson/" + (+n+1); }); }
     window.scrollTo(0,0);
@@ -565,12 +584,13 @@ button{font-family:inherit}
         ? '<a class="btn primary" href="#/lesson/'+(n+1)+'" data-next="1">الحصة '+ar(n+1)+' →</a>'
         : '<a class="btn primary" href="#/">خلصت الكورس كله 🎉</a>';
       return '<section class="finish donebox"><div class="tick">✓</div>'
-        + '<h2>خلصت الحصة دي</h2><p class="small">'+(n<LESSONS.length ? 'الحصة '+ar(n+1)+' مفتوحة مستنياك.' : 'ده آخر حصة. خلصت الكورس كله.')+'</p>'
-        + '<div class="nav">'+next+'<a class="btn" href="#/">كل الحصص</a></div></section>';
+        + '<h2>خلصت الحصة وعدّيت اختبارها</h2><p class="small">'+(n<LESSONS.length ? 'الحصة '+ar(n+1)+' مفتوحة مستنياك.' : 'ده آخر حصة. خلصت الكورس كله.')+'</p>'
+        + '<div class="nav">'+next+'<a class="btn" href="#/">كل الحصص</a></div>'
+        + '<p class="small" style="margin-top:10px"><a href="#/lesson/'+n+'/test" data-retest="1" style="color:var(--muted)">تعيد اختبار الحصة</a></p></section>';
     }
-    return '<section class="finish"><h2>خلصت الحصة؟</h2>'
-      + '<p class="small">دوس الزرار تحت، والحصة '+(n<LESSONS.length ? 'اللي بعدها هتفتح' : 'الجاية مفيش، دي الأخيرة')+'.</p>'
-      + '<button type="button" class="big" data-finish="1">خلصت الحصة ✓</button></section>';
+    return '<section class="finish"><h2>خلصت الحصة؟ يلا نختبرك</h2>'
+      + '<p class="small">اختبار الحصة: '+ar(8)+' أسئلة اختيار + مهمتين كود، من '+ar(10)+' درجات. لازم تجيب '+ar(TEST_PASS)+' عشان '+(n<LESSONS.length ? 'الحصة اللي بعدها تتفتح' : 'تخلّص الكورس')+'.</p>'
+      + '<button type="button" class="big" data-test="1">ابدأ اختبار الحصة ✓</button></section>';
   }
 
   function finishLesson(n){
@@ -768,6 +788,242 @@ button{font-family:inherit}
     window.scrollTo(0,0);
   }
 
+  /* ---------- أجزاء الصفحة واللي لازم يتحفظ ---------- */
+  function partsHTML(L){
+    var parts = L.parts || [];
+    if(!parts.length) return "";
+    var h = '<section class="parts"><h2>أجزاء الصفحة، وكل جزء بيعمل إيه</h2>'
+      + '<p class="small">الكود مش سحر: كل جزء ليه شغلانة، ولو شلته الصفحة بتتغير. دي الأجزاء اللي في صفحتك دلوقتي.</p>';
+    for(var i=0;i<parts.length;i++){
+      var p = parts[i];
+      h += '<div class="pcard"><div class="ptag">' + esc(p.tag) + '</div>'
+         + '<p class="pwhat">' + esc(p.what) + '</p>'
+         + '<p class="pwhy">' + esc(p.why) + '</p></div>';
+    }
+    return h + '</section>';
+  }
+
+  function memoHTML(L){
+    var m = L.memo || [];
+    if(!m.length) return "";
+    var h = '<section class="memo"><h2>اللي لازم تتحفظه</h2>'
+      + '<p class="small" style="margin:0 0 8px">حاجات قليلة، بس دي اللي بتتكتب زي ما هي. الباقي كله فهم، مش حفظ.</p><ul>';
+    for(var i=0;i<m.length;i++){ h += '<li>' + esc(m[i]) + '</li>'; }
+    return h + '</ul></section>';
+  }
+
+  /* ---------- اختبار الحصة: البوابة اللي بتفتح اللي بعدها ---------- */
+  var lt = null;
+  var TEST_TOTAL = 10;
+  var TEST_PASS = 8;
+
+  function lessonByN(n){ for(var i=0;i<LESSONS.length;i++){ if(LESSONS[i].n === n) return LESSONS[i]; } return null; }
+
+  function normAr(s){
+    return String(s || "").replace(/[\u0640\u064B-\u0652]/g, "")
+      .replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه")
+      .replace(/\s+/g, " ").trim();
+  }
+  function normCss(s){
+    return String(s || "").replace(/\s+/g, "").replace(/;+$/, "").toLowerCase();
+  }
+
+  function checkTask(code, must){
+    var missing = [];
+    var doc = null;
+    try{ doc = new DOMParser().parseFromString(String(code || ""), "text/html"); }catch(e){ doc = null; }
+    if(!doc) return ["مش قادر أقرا الكود. اتأكد إن التاجات مقفولة صح."];
+    var styleEl = doc.querySelector("style");
+    var css = styleEl ? normCss(styleEl.textContent) : "";
+    for(var i=0;i<must.length;i++){
+      var m = must[i];
+      if(m.sel){
+        var els = [];
+        try{ els = doc.querySelectorAll(m.sel); }catch(e){ els = []; }
+        if(!els.length){ missing.push(m.label); continue; }
+        if(m.min && els.length < m.min){ missing.push(m.label); continue; }
+        if(m.text && !String(els[0].textContent || "").trim()){ missing.push(m.label); continue; }
+        if(m.contains && normAr(els[0].textContent).indexOf(normAr(m.contains)) === -1){ missing.push(m.label); continue; }
+      } else if(m.css){
+        if(css.indexOf(normCss(m.css)) === -1) missing.push(m.label);
+      }
+    }
+    return missing;
+  }
+
+  function startLessonTest(n){
+    var L = lessonByN(n);
+    if(!L) return;
+    var pool = [];
+    for(var j=0;j<(L.quiz || []).length;j++){
+      pool.push({id:L.n+"-"+j, n:L.n, q:L.quiz[j].q, a:L.quiz[j].a, c:L.quiz[j].c, e:L.quiz[j].e});
+    }
+    pool = shuffle(pool.slice()).slice(0, 8);
+    var tasks = (L.tasks || []).slice(0, 2);
+    var code = [];
+    for(var k=0;k<tasks.length;k++){ code.push(tasks[k].start || ""); }
+    lt = {n:n, idx:0, items:pool, answers:[], tasks:tasks, tIdx:0, code:code, taskOk:[], miss:null};
+    viewLessonTest(n);
+  }
+
+  function viewLessonTest(n){
+    var L = lessonByN(n);
+    if(!L){ location.hash = "#/"; return; }
+    if(!isDone(n) && !unlocked(n)){ location.hash = "#/lesson/" + n; return; }
+    if(!lt || lt.n !== n){ startLessonTest(n); return; }
+    if(lt.idx < lt.items.length){ renderTestMCQ(L); return; }
+    if(lt.tIdx < lt.tasks.length){ renderTestTask(L); return; }
+    renderTestResult(L);
+  }
+
+  function testMeta(L){
+    var step = lt.idx < lt.items.length ? ("سؤال " + ar(lt.idx+1) + " من " + ar(lt.items.length))
+             : ("مهمة كود " + ar(lt.tIdx+1) + " من " + ar(lt.tasks.length));
+    return '<div class="qmeta"><span>اختبار الحصة ' + ar(L.n) + '</span><span>' + step + '</span></div>';
+  }
+
+  function renderTestMCQ(L){
+    topmeta.textContent = "اختبار الحصة " + ar(L.n);
+    document.title = "اختبار الحصة " + ar(L.n) + " — أول صفحة";
+    var it = lt.items[lt.idx];
+    var answered = lt.answers[lt.idx];
+    var h = '<div class="qwrap">' + testMeta(L);
+    h += '<p class="qtext">' + esc(it.q) + '</p>';
+    h += '<div class="opts">';
+    for(var i=0;i<it.a.length;i++){
+      var cls = "opt";
+      if(answered){
+        if(i === it.c) cls += " right";
+        else if(i === answered.pick) cls += " wrong";
+        else cls += " dim";
+      }
+      h += '<button type="button" class="' + cls + '" data-opt="' + i + '"' + (answered ? ' disabled' : '') + '>' + esc(it.a[i]) + '</button>';
+    }
+    h += '</div>';
+    if(answered){
+      var ok = answered.pick === it.c;
+      h += '<div class="feedback ' + (ok ? 'ok' : 'no') + '"><b>' + (ok ? 'صح عليك ✓' : 'لأ، الإجابة الصح: ' + esc(it.a[it.c])) + '</b>' + esc(it.e) + '</div>';
+      h += '<div class="ed-actions"><button type="button" class="run" id="tnext">'
+         + (lt.idx+1 < lt.items.length ? 'السؤال اللي بعده →' : 'يلا على المهمتين ←') + '</button></div>';
+    }
+    h += '<p class="hint">الاختبار ' + ar(TEST_TOTAL) + ' درجات: ' + ar(8) + ' أسئلة و' + ar(2) + ' مهمة كود. لازم ' + ar(TEST_PASS) + ' عشان تفتح الحصة اللي بعدها.</p>';
+    h += '<div class="nav" style="margin-top:14px"><a class="btn" href="#/lesson/' + L.n + '">اقفل الاختبار</a></div>';
+    h += '</div>';
+    app.innerHTML = h;
+
+    app.querySelectorAll("[data-opt]").forEach(function(b){
+      b.addEventListener("click", function(){
+        if(lt.answers[lt.idx]) return;
+        var pick = +b.getAttribute("data-opt");
+        lt.answers[lt.idx] = {pick:pick};
+        var id = it.id;
+        if(pick !== it.c && st.wrong.indexOf(id) === -1){ st.wrong.push(id); }
+        if(pick === it.c){ var at = st.wrong.indexOf(id); if(at > -1) st.wrong.splice(at,1); }
+        save();
+        renderTestMCQ(L);
+        window.scrollTo(0,0);
+      });
+    });
+    var nb = document.getElementById("tnext");
+    if(nb) nb.addEventListener("click", function(){
+      lt.idx++; lt.miss = null;
+      viewLessonTest(L.n);
+      window.scrollTo(0,0);
+    });
+    window.scrollTo(0,0);
+  }
+
+  function renderTestTask(L){
+    topmeta.textContent = "اختبار الحصة " + ar(L.n) + " · مهمة";
+    document.title = "اختبار الحصة " + ar(L.n) + " — أول صفحة";
+    var t = lt.tasks[lt.tIdx];
+    var h = '<div class="qwrap">' + testMeta(L);
+    h += '<p class="qtext">' + esc(t.q) + '</p>';
+    h += '<p class="hint">' + esc(t.hint || "") + '</p>';
+    h += '<div class="taskbox"><textarea class="ed-code" id="tcode" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" wrap="soft" dir="ltr">' + esc(lt.code[lt.tIdx]) + '</textarea>';
+    h += '<div class="ed-actions"><button type="button" class="run" id="tcheck">صحّح إجابتي ✓</button><button type="button" id="trun">شغّل وشوف</button></div>';
+    h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="tpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div></div>';
+
+    if(lt.miss && lt.miss.length){
+      h += '<div class="missing"><b>لسه ناقص:</b><ul>';
+      for(var i=0;i<lt.miss.length;i++){ h += '<li>' + esc(lt.miss[i]) + '</li>'; }
+      h += '</ul><p class="small" style="margin:6px 0 0">عدّل الكود فوق ودوس «صحّح إجابتي» تاني.</p></div>';
+    } else if(lt.miss && lt.miss.length === 0){
+      h += '<div class="feedback ok"><b>تمام ✓</b>المطلوب كله موجود في الكود.</div>';
+      h += '<div class="ed-actions"><button type="button" class="run" id="tnext">'
+         + (lt.tIdx+1 < lt.tasks.length ? 'المهمة اللي بعدها →' : 'شوف نتيجتك ←') + '</button></div>';
+    }
+    h += '<p class="hint">التصحيح بيبص على الكود نفسه: هل العناصر المطلوبة موجودة، ومكتوب فيها حاجة.</p>';
+    h += '<div class="nav" style="margin-top:14px"><a class="btn" href="#/lesson/' + L.n + '">اقفل الاختبار</a></div>';
+    h += '</div>';
+    app.innerHTML = h;
+
+    var ta = document.getElementById("tcode");
+    var pv = document.getElementById("tpv");
+    ta.addEventListener("input", function(){ lt.code[lt.tIdx] = ta.value; });
+    document.getElementById("trun").addEventListener("click", function(){
+      lt.code[lt.tIdx] = ta.value;
+      pv.srcdoc = forPreview(ta.value);
+    });
+    document.getElementById("tcheck").addEventListener("click", function(){
+      lt.code[lt.tIdx] = ta.value;
+      lt.miss = checkTask(ta.value, t.must || []);
+      if(!lt.miss.length){ lt.taskOk[lt.tIdx] = 1; }
+      renderTestTask(L);
+      window.scrollTo(0,0);
+    });
+    var nb = document.getElementById("tnext");
+    if(nb) nb.addEventListener("click", function(){
+      lt.taskOk[lt.tIdx] = 1;
+      lt.tIdx++; lt.miss = null;
+      viewLessonTest(L.n);
+      window.scrollTo(0,0);
+    });
+    window.scrollTo(0,0);
+  }
+
+  function renderTestResult(L){
+    topmeta.textContent = "نتيجة اختبار الحصة " + ar(L.n);
+    document.title = "نتيجة اختبار الحصة " + ar(L.n) + " — أول صفحة";
+    var correct = 0, wrongList = [];
+    for(var i=0;i<lt.items.length;i++){
+      var a = lt.answers[i];
+      if(a && a.pick === lt.items[i].c){ correct++; }
+      else { wrongList.push(lt.items[i]); }
+    }
+    var taskScore = 0;
+    for(var j=0;j<lt.taskOk.length;j++){ if(lt.taskOk[j]) taskScore++; }
+    var score = correct + taskScore;
+    var total = lt.items.length + lt.tasks.length;
+    var pass = score >= TEST_PASS;
+    if(pass && !isDone(L.n)){ st.done.push(L.n); save(); }
+    var h = '<header class="hero"><span class="kicker">اختبار الحصة ' + ar(L.n) + '</span>'
+          + '<h1>' + (pass ? 'نجحت! الحصة ' + (L.n < LESSONS.length ? ar(L.n+1) + ' اتفتحت' : 'الجاية مفيش، دي الأخيرة') : 'لسه محتاج درجة أعلى') + '</h1></header>';
+    h += '<div class="card"><p class="score">' + ar(score) + ' <small>من ' + ar(total) + '</small></p>'
+       + '<div class="prog" style="margin-top:12px"><div class="prog-bar"><i style="width:' + Math.round(score/total*100) + '%"></i></div><span>' + ar(Math.round(score/total*100)) + '٪</span></div>'
+       + '<p class="small" style="margin:10px 0 0">الأسئلة: ' + ar(correct) + ' من ' + ar(lt.items.length) + ' · المهمتين: ' + ar(taskScore) + ' من ' + ar(lt.tasks.length) + ' · المطلوب ' + ar(TEST_PASS) + ' عشان تعدّي.</p></div>';
+
+    if(!pass){
+      if(wrongList.length){
+        h += '<section class="memo" style="background:rgba(255,255,255,.03);border-color:var(--line)"><h2 style="color:#fff">راجع دول قبل ما تعيد</h2><ul>';
+        for(var k=0;k<wrongList.length;k++){ h += '<li>' + esc(wrongList[k].q) + '</li>'; }
+        h += '</ul></section>';
+      }
+      h += '<div class="ed-actions"><button type="button" class="run" id="tretry">جرّب تاني من الأول ↺</button></div>';
+      h += '<div class="nav" style="margin-top:14px"><a class="btn" href="#/lesson/' + L.n + '">ارجع للحصة</a><a class="btn" href="#/">كل الحصص</a></div>';
+    } else {
+      var next = L.n < LESSONS.length
+        ? '<a class="btn primary" href="#/lesson/' + (L.n+1) + '">الحصة ' + ar(L.n+1) + ' →</a>'
+        : '<a class="btn primary" href="#/">خلصت الكورس كله 🎉</a>';
+      h += '<div class="nav" style="margin-top:14px">' + next + '<a class="btn" href="#/">كل الحصص</a></div>';
+      h += '<p class="hint">تقدر تعيد الاختبار في أي وقت من صفحة الحصة، والدرجة الأعلى هي اللي بتتحفظ.</p>';
+    }
+    app.innerHTML = h;
+    var rt = document.getElementById("tretry");
+    if(rt) rt.addEventListener("click", function(){ lt = null; viewLessonTest(L.n); });
+    window.scrollTo(0,0);
+  }
+
   function viewMistakes(){
     topmeta.textContent = "غلطاتي";
     document.title = "غلطاتي — أول صفحة";
@@ -796,6 +1052,8 @@ button{font-family:inherit}
   /* ---------- الراوتر ---------- */
   function route(){
     var hash = location.hash || "#/";
+    var mt = hash.match(/^#\/lesson\/(\d+)\/test/);
+    if(mt){ viewLessonTest(+mt[1]); return; }
     var m = hash.match(/^#\/lesson\/(\d+)/);
     if(m){ viewLesson(+m[1]); return; }
     if(hash.indexOf("#/quiz/run") === 0){ viewQuizRun(); return; }
