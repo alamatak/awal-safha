@@ -536,14 +536,19 @@ button{font-family:inherit}
     var nm0 = kidName();
     topmeta.textContent = nm0 ? ("مشروع " + nm0) : "محرر أكواد";
     document.title = "محرر أكواد — أول صفحة";
-    app.innerHTML = '<div class="codescreen"><iframe id="codeframe" title="محرر أكواد" src="editor/index.html" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
+    app.innerHTML = '<div class="codescreen"><iframe id="codeframe" title="محرر أكواد" src="editor/index.html?embed=1" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
     var fr = document.getElementById("codeframe");
     fr.addEventListener("load", function(){
       var nm = kidName();
       try {
-        if(nm && fr.contentWindow){
-          fr.contentWindow.postMessage({type:"editor:name", name:nm}, "*");
-          if(fr.contentWindow.EditorModule && fr.contentWindow.EditorModule.setName) fr.contentWindow.EditorModule.setName(nm);
+        if(fr.contentWindow){
+          var w = fr.contentWindow;
+          w.postMessage({type:"editor:embed", on:true}, "*");
+          w.postMessage({type:"editor:name", name:nm}, "*");
+          if(w.EditorModule){
+            if(w.EditorModule.setEmbed) w.EditorModule.setEmbed(true);
+            if(nm && w.EditorModule.setName) w.EditorModule.setName(nm);
+          }
         }
       }catch(e){}
     });
