@@ -1,5 +1,5 @@
 /* أول صفحة — service worker: كل حاجة متخزنة، فالتطبيق يفتح من غير نت. */
-var CACHE = "awal-safha-v8";
+var CACHE = "awal-safha-v9";
 var ASSETS = [
   "./",
   "./index.html",
