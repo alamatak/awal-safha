@@ -200,6 +200,7 @@ button{font-family:inherit}
 .ed-actions button.run{flex:1 1 100%;background:linear-gradient(135deg,rgba(111,155,255,.95),rgba(110,231,183,.85));
   color:#06101f;border:0;font-size:17px;min-height:52px}
 .ed-actions button:active{filter:brightness(1.15)}
+.ed-actions button:disabled{opacity:.45;cursor:not-allowed}
 .phone{max-width:390px;margin:16px auto 0;border:1px solid var(--line);border-radius:18px;overflow:hidden;background:#fff}
 .phone-bar{background:#ece5d6;color:#4a4f59;font-size:12px;padding:8px 12px;direction:ltr;text-align:left;
   font-family:ui-monospace,Consolas,monospace}
@@ -410,7 +411,7 @@ button{font-family:inherit}
 
   /* ---------- المحرر: شاشة لوحدها، بره الحصص ---------- */
   var edTab = 'html';
-  var UPLOAD_URL = ""; /* ← هنا بيتحط عنوان السيرفر لما يبقى جاهز */
+  var UPLOAD_URL = "https://kids-upload.alamatak5.workers.dev/upload";
   var WORK_DEFAULT = {
     html: '<!DOCTYPE html>\n<html lang="ar" dir="rtl">\n<head>\n  <meta charset="utf-8">\n  <meta name="viewport" content="width=device-width, initial-scale=1">\n  <title>صفحتي</title>\n  <link rel="stylesheet" href="style.css">\n</head>\n<body>\n  <h1>أنا ...</h1>\n  <p>اكتب هنا جملة عنك.</p>\n</body>\n</html>',
     css: 'body {\n  background-color: #fdf6e3;\n  color: #22252b;\n  font-size: 20px;\n  text-align: center;\n}\n\nh1 {\n  color: #1c3f94;\n  font-size: 34px;\n}'
@@ -574,33 +575,63 @@ button{font-family:inherit}
       });
     }
 
-    var upgo = document.getElementById("upgo");
-    if(upgo) upgo.addEventListener("click", function(){
-      var nameEl = document.getElementById("upname");
-      var msg = document.getElementById("upmsg");
+    var ERR_MSG = {
+      bad_name: "الاسم مش مقبول. اكتب اسمك بالحروف، من غير رموز غريبة.",
+      missing_html: "الصفحة فاضية. اكتب حاجة في index.html الأول.",
+      invalid_json: "حصلت مشكلة في الطلب. جرّب تاني.",
+      too_big: "الصفحة كبيرة قوي على الرفع. شيل شوية صور أو كلام وجرّب تاني.",
+      rate_limited: "في رفعات كتير ورا بعض. استنى دقيقة وجرّب تاني.",
+      publish_failed: "السيرفر مقدرش ينشر الصفحة دلوقتي. جرّب تاني بعد شوية."
+    };
+    function upError(d){
+      var code = d && d.error;
+      return ERR_MSG[code] || "الرفع ماقبلش. جرّب تاني بعد شوية.";
+    }
+    var nameEl = document.getElementById("upname");
+    var goBtn = document.getElementById("upgo");
+    var msg = document.getElementById("upmsg");
+    function syncBtn(){ goBtn.disabled = (nameEl.value || "").trim().length < 2; }
+    nameEl.addEventListener("input", syncBtn);
+    syncBtn();
+
+    function showOk(d){
+      msg.innerHTML = '<b style="color:var(--mint)">تمام! صفحتك راحت على النت.</b>'
+        + '<div style="word-break:break-all;margin:6px 0 8px;color:#cfe0ff;direction:ltr;text-align:left">' + esc(d.url) + '</div>'
+        + '<p class="small" style="margin:0 0 8px">ده لينكك إنت. لو عدّلت صفحتك ورفعتها تاني بنفس الاسم، نفس اللينك بيتحدّث — مش بيتغير.</p>'
+        + '<p class="small" style="margin:0 0 10px">أول مرة الصفحة بتاخد من ٢٥ لـ ٤٠ ثانية لحد ما تفتح. استنى شوية وجرّب اللينك.</p>'
+        + '<div class="ed-actions"><button type="button" class="run" id="upshare">ابعت اللينك على واتساب ⤴</button>'
+        + '<button type="button" id="upcopy">انسخ اللينك</button></div>';
+      document.getElementById("upshare").addEventListener("click", function(){ shareLink(d.url); });
+      document.getElementById("upcopy").addEventListener("click", function(){ copyText(d.url, "اتنسخ اللينك ✓"); });
+    }
+
+    goBtn.addEventListener("click", function(){
       var name = (nameEl.value || "").trim();
       if(name.length < 2){ toast("اكتب اسمك الأول، عشان الصفحة تتحفظ باسمك."); nameEl.focus(); return; }
-      if(!UPLOAD_URL){ msg.textContent = "الرفع لسه مش متظبط. المدرس بيجهّزه، وبعدها هيشتغل على طول."; return; }
-      if(navigator.onLine === false){ msg.textContent = "الرفع محتاج نت. باقي المحرر شغال عادي من غير نت."; return; }
+      if(navigator.onLine === false){ msg.textContent = "مفيش نت. الرفع لوحده محتاج نت — باقي التطبيق شغال من غيره."; return; }
       var w = workState();
       msg.textContent = "بترفع...";
+      goBtn.disabled = true;
       fetch(UPLOAD_URL, {
         method: "POST",
         headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: name, html: forPreview(w.html), css: w.css, v: 1})
-      }).then(function(r){ return r.json(); }).then(function(d){
-        if(d && d.ok && d.url){
-          msg.innerHTML = '<b style="color:var(--mint)">تمام! صفحتك على النت:</b>'
-            + '<div id="uplink" style="word-break:break-all;margin:6px 0 10px;color:#cfe0ff">' + esc(d.url) + '</div>'
-            + '<div class="ed-actions"><button type="button" class="run" id="upshare">ابعت اللينك على واتساب ⤴</button>'
-            + '<button type="button" id="upcopy">انسخ اللينك</button></div>';
-          document.getElementById("upshare").addEventListener("click", function(){ shareLink(d.url); });
-          document.getElementById("upcopy").addEventListener("click", function(){ copyText(d.url, "اتنسخ اللينك ✓"); });
-        } else {
-          msg.textContent = "الرفع ماقبلش" + (d && d.error ? ": " + d.error : ". جرّب تاني بعد شوية.");
-        }
+        body: JSON.stringify({name: name, html: forPreview(w.html), css: w.css})
+      }).then(function(r){
+        return r.json().then(function(d){ return {status:r.status, body:d}; }, function(){ return {status:r.status, body:null}; });
+      }).then(function(res){
+        goBtn.disabled = false;
+        syncBtn();
+        var d = res.body;
+        if(res.status === 200 && d && d.ok && d.url){ showOk(d); return; }
+        if(res.status === 413){ msg.textContent = ERR_MSG.too_big; return; }
+        if(res.status === 429){ msg.textContent = ERR_MSG.rate_limited; return; }
+        msg.textContent = upError(d);
       }).catch(function(){
-        msg.textContent = "مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني.";
+        goBtn.disabled = false;
+        syncBtn();
+        msg.textContent = (navigator.onLine === false)
+          ? "مفيش نت. الرفع لوحده محتاج نت — باقي التطبيق شغال من غيره."
+          : "مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني.";
       });
     });
 
