@@ -37,6 +37,10 @@ body{
 .top .wrap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 16px;font-size:14px}
 .top a{color:#cfe0ff;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:6px 13px;background:var(--card);white-space:nowrap}
 .top span{color:var(--muted);font-size:13.5px}
+.toplinks{display:flex;align-items:center;gap:8px;min-width:0}
+.codescreen{position:fixed;left:0;right:0;bottom:0;top:var(--topH,56px);z-index:10;background:#070b16}
+body.code-mode .top .wrap{padding:6px 16px}
+.codescreen iframe{display:block;width:100%;height:100%;border:0}
 header.hero{padding:26px 0 4px}
 .kicker{display:inline-block;font-size:13px;color:#cfe0ff;background:rgba(111,155,255,.14);
   border:1px solid rgba(111,155,255,.28);border-radius:999px;padding:4px 14px}
@@ -307,7 +311,7 @@ button{font-family:inherit}
 </style>
 </head>
 <body>
-<div class="top"><div class="wrap"><a href="#/" id="backlink">كل الحصص</a><span id="topmeta">أول صفحة</span></div></div>
+<div class="top"><div class="wrap"><div class="toplinks"><a href="#/" id="backlink">كل الحصص</a><a href="#/code" id="codelink">محرر أكواد</a></div><span id="topmeta">أول صفحة</span></div></div>
 <main id="app" class="wrap"></main>
 <div class="toast" id="toast"></div>
 <script src="lessons.js"></script>
@@ -326,6 +330,13 @@ button{font-family:inherit}
   var topmeta = document.getElementById("topmeta");
   var toastEl = document.getElementById("toast");
   var toastT = null;
+  function setTopH(){
+    var t = document.querySelector(".top");
+    document.documentElement.style.setProperty("--topH", ((t && t.offsetHeight) || 56) + "px");
+  }
+  setTopH();
+  window.addEventListener("resize", setTopH);
+
   var AR = ["٠","١","٢","٣","٤","٥","٦","٧","٨","٩"];
   function ar(n){ return String(n).replace(/[0-9]/g, function(d){ return AR[+d]; }); }
   function save(){ try{ localStorage.setItem(KEY, JSON.stringify(st)); }catch(e){} }
@@ -516,6 +527,29 @@ button{font-family:inherit}
     copyText(url, "اتنسخ اللينك ✓");
   }
 
+  /* ---------- محرر الأكواد (وحدة جاهزة جوه iframe) ---------- */
+  var NAME_KEY = "awal-safha-name";
+  function kidName(){
+    try { return (localStorage.getItem(NAME_KEY) || "").trim(); } catch(e){ return ""; }
+  }
+  function viewCode(){
+    var nm0 = kidName();
+    topmeta.textContent = nm0 ? ("مشروع " + nm0) : "محرر أكواد";
+    document.title = "محرر أكواد — أول صفحة";
+    app.innerHTML = '<div class="codescreen"><iframe id="codeframe" title="محرر أكواد" src="editor/index.html" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
+    var fr = document.getElementById("codeframe");
+    fr.addEventListener("load", function(){
+      var nm = kidName();
+      try {
+        if(nm && fr.contentWindow){
+          fr.contentWindow.postMessage({type:"editor:name", name:nm}, "*");
+          if(fr.contentWindow.EditorModule && fr.contentWindow.EditorModule.setName) fr.contentWindow.EditorModule.setName(nm);
+        }
+      }catch(e){}
+    });
+    window.scrollTo(0,0);
+  }
+
   function viewEditor(){
     topmeta.textContent = "المحرر";
     document.title = "المحرر — أول صفحة";
@@ -644,6 +678,7 @@ button{font-family:inherit}
     goBtn.addEventListener("click", function(){
       var name = (nameEl.value || "").trim();
       if(name.length < 2){ toast("اكتب اسمك الأول، عشان الصفحة تتحفظ باسمك."); nameEl.focus(); return; }
+      try { localStorage.setItem(NAME_KEY, name); } catch(e){}
       if(navigator.onLine === false){ msg.textContent = "مفيش نت. الرفع لوحده محتاج نت — باقي التطبيق شغال من غيره."; return; }
       var w = workState();
       msg.textContent = "بترفع...";
@@ -1248,6 +1283,10 @@ button{font-family:inherit}
   /* ---------- الراوتر ---------- */
   function route(){
     var hash = location.hash || "#/";
+    var cm = hash.indexOf("#/code") === 0;
+    document.body.classList.toggle("code-mode", cm);
+    setTopH();
+    if(hash.indexOf("#/code") === 0){ viewCode(); return; }
     if(hash.indexOf("#/editor") === 0){ viewEditor(); return; }
     var mt = hash.match(/^#\/lesson\/(\d+)\/test/);
     if(mt){ viewLessonTest(+mt[1]); return; }
