@@ -229,6 +229,21 @@ button{font-family:inherit}
 .tile{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
   border-radius:16px;padding:14px}
 .tiles .tile.ed{grid-column:1/-1}
+.tiles .tile.up{grid-column:1/-1}
+.uplist{display:grid;gap:11px;margin:16px 0 0}
+.upcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:13px 14px;cursor:pointer}
+.upcard:active{filter:brightness(1.08)}
+.uprow{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.upname{font-weight:800;font-size:17px;color:#fff;line-height:1.5}
+.upchip{font-size:12.5px;border-radius:999px;padding:3px 10px;white-space:nowrap;border:1px solid var(--line);font-weight:700}
+.upchip.pending{color:var(--gold);border-color:rgba(255,207,107,.45);background:rgba(255,207,107,.10)}
+.upchip.live{color:#bff5e1;border-color:rgba(110,231,183,.45);background:rgba(110,231,183,.12)}
+.upchip.slow{color:var(--muted);border-color:var(--line);background:rgba(255,255,255,.04)}
+.uplink{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#cfe0ff;direction:ltr;text-align:left;margin-top:6px;word-break:break-all;line-height:1.6}
+.upmeta{font-size:13px;color:var(--muted);margin-top:5px}
+.upnote{font-size:13.5px;color:var(--gold);margin-top:7px;line-height:1.6}
+.upacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.upacts .btn{flex:1 1 130px;padding:10px 12px;font-size:14.5px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);text-align:center;text-decoration:none;cursor:pointer;font-family:inherit}
 .tile .tt{display:block;font-weight:800;font-size:17px;color:#fff}
 .tile .ts{display:block;font-size:14px;color:var(--muted);margin-top:2px}
 .tile .tv{display:block;font-size:22px;font-weight:800;color:var(--gold);margin-top:6px;line-height:1.4}
@@ -289,8 +304,11 @@ button{font-family:inherit}
   .goal{font-size:18px}
   /* الرئيسية */
   .cards{grid-template-columns:1fr 1fr;gap:13px}
-  .tiles{grid-template-columns:repeat(3,1fr)}
-  .tiles .tile.ed{grid-column:auto}
+  .tiles{grid-template-columns:repeat(4,1fr)}
+  .tiles .tile.ed,.tiles .tile.up{grid-column:auto}
+  .uplist{grid-template-columns:1fr 1fr}
+  .codetip{display:flex;align-items:center;justify-content:space-between;gap:14px}
+  .codetip a{color:#cfe0ff;text-decoration:none;white-space:nowrap}
   .tile{padding:16px 18px}
   /* الحصة: المحتوى + عمود جانبي لاصق */
   .lesson-grid{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:32px;align-items:start;margin-top:4px}
@@ -369,6 +387,7 @@ button{font-family:inherit}
        + '<a class="tile xp" href="#/quiz"><span class="tt">اختبار</span><span class="ts">اختار حصص وتعالى نشوف</span><span class="tv">'+ar(st.xp)+' XP</span></a>'
        + '<a class="tile mis" href="#/mistakes"><span class="tt">غلطاتي</span><span class="ts">راجع اللي غلطت فيه</span><span class="tv">'+ar(st.wrong.length)+'</span></a>'
        + '<a class="tile ed" href="#/editor"><span class="tt">محرر الحصص</span><span class="ts">ملفين بس — index.html و style.css — وتشوفهم مع بعض في «ملف واحد»</span><span class="tv">✎</span></a>'
+       + '<a class="tile up" href="#/uploads"><span class="tt">مرفوعاتي</span><span class="ts">الصفحات اللي رفعتها ولينكها</span><span class="tv">' + ar(upList().length) + '</span></a>'
        + '</div>';
     h += '<div class="cards">';
     for(var i=0;i<LESSONS.length;i++){
@@ -528,6 +547,141 @@ button{font-family:inherit}
     copyText(url, "اتنسخ اللينك ✓");
   }
 
+  /* ---------- مرفوعاتي: كل صفحة رفعها الطفل، على الجهاز ---------- */
+  var UP_KEY = "awal-safha-uploads";
+  var upTimer = null, upBusy = false;
+  var UP_WAIT_TRIES = 24;      /* ~ دقيقتين: كل ٥ ثواني */
+  var UP_WAIT_MS = 5000;
+
+  function upList(){
+    try { var a = JSON.parse(localStorage.getItem(UP_KEY) || "[]"); return Array.isArray(a) ? a : []; }
+    catch(e){ return []; }
+  }
+  function upSave(a){ try { localStorage.setItem(UP_KEY, JSON.stringify(a.slice(0, 80))); } catch(e){} }
+
+  function upAdd(name, url, slug){
+    if(!url) return;
+    var a = upList(), i = -1;
+    for(var k=0;k<a.length;k++){ if(a[k] && a[k].url === url){ i = k; break; } }
+    var rec = {name: (name||"").trim(), url: String(url), slug: slug||"", at: (i>-1 ? (a[i].at||Date.now()) : Date.now()), status: "pending", tries: 0};
+    if(i>-1) a[i] = rec; else a.unshift(rec);
+    upSave(a);
+    upKick();
+    if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+  }
+  function upMark(url, status){
+    var a = upList();
+    for(var i=0;i<a.length;i++){ if(a[i] && a[i].url === url){ a[i].status = status; if(status === "live") a[i].liveAt = Date.now(); } }
+    upSave(a);
+    if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+  }
+  function upProbe(url){
+    var sep = url.indexOf("?") > -1 ? "&" : "?";
+    return fetch(url + sep + "cb=" + Date.now(), {method:"GET", cache:"no-store", mode:"cors"})
+      .then(function(r){ return !!r.ok; })
+      .catch(function(){ return false; });
+  }
+  function upPending(){ return upList().filter(function(u){ return u && u.status === "pending"; }); }
+  function upKick(){ if(upTimer || upBusy || !upPending().length) return; upTimer = setTimeout(upTick, 1500); }
+  function upTick(){
+    upTimer = null;
+    var pend = upPending();
+    if(!pend.length){ upBusy = false; return; }
+    upBusy = true;
+    Promise.all(pend.map(function(u){
+      return upProbe(u.url).then(function(ok){
+        if(ok){ upMark(u.url, "live"); return; }
+        var a = upList();
+        for(var i=0;i<a.length;i++){
+          if(a[i] && a[i].url === u.url){
+            a[i].tries = (a[i].tries||0) + 1;
+            if(a[i].tries >= UP_WAIT_TRIES) a[i].status = "slow";
+          }
+        }
+        upSave(a);
+      });
+    })).then(function(){
+      upBusy = false;
+      if(upPending().length) upTimer = setTimeout(upTick, UP_WAIT_MS);
+      if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+    });
+  }
+
+  function upTime(ts){
+    var d = new Date(ts), now = new Date();
+    var hh = d.getHours(), mm = d.getMinutes();
+    var h12 = hh % 12; if(h12 === 0) h12 = 12;
+    var mmS = (mm < 10 ? "0" : "") + mm;
+    var ap = hh < 12 ? "ص" : "م";
+    var t = ar(h12) + ":" + ar(mmS) + " " + ap;
+    if(d.toDateString() === now.toDateString()) return "النهاردة " + t;
+    return ar(d.getDate()) + "/" + ar(d.getMonth()+1) + " — " + t;
+  }
+  function upChip(u){
+    if(u.status === "live") return '<span class="upchip live">شغال</span>';
+    if(u.status === "slow") return '<span class="upchip slow">لسه مفتحش</span>';
+    return '<span class="upchip pending">بيجهز</span>';
+  }
+  function upCard(u){
+    var h = '<div class="upcard" data-open="' + esc(u.url) + '">'
+      + '<div class="uprow"><span class="upname">' + esc(u.name || "من غير اسم") + '</span>' + upChip(u) + '</div>'
+      + '<div class="uplink">' + esc(u.url) + '</div>'
+      + '<div class="upmeta">' + upTime(u.at) + '</div>';
+    if(u.status === "slow"){
+      h += '<div class="upnote">الصفحة لسه مفتحتش على النت. الرفع نفسه نجح — جرّب اللينك بعد شوية، أو دوس «اتأكد تاني».</div>';
+    }
+    h += '<div class="upacts"><a class="btn" href="' + esc(u.url) + '" target="_blank" rel="noopener" data-stop="1">افتح اللينك ↗</a>'
+      + '<button type="button" class="btn" data-copy="' + esc(u.url) + '" data-stop="1">انسخ اللينك</button>';
+    if(u.status === "slow"){
+      h += '<button type="button" class="btn" data-recheck="' + esc(u.url) + '" data-stop="1">اتأكد تاني</button>';
+    }
+    h += '</div></div>';
+    return h;
+  }
+  function viewUploads(){
+    topmeta.textContent = "مرفوعاتي";
+    document.title = "مرفوعاتي — أول صفحة";
+    var a = upList();
+    var h = '<header class="hero"><span class="kicker">مرفوعاتي</span><h1>الصفحات اللي رفعتها</h1>'
+      + '<p class="goal">كل صفحة رفعتها من التطبيق، باسمها ولينكها. «بيجهز» معناها الصفحة لسه بتفتح على النت، و«شغال» معناها جاهزة.</p></header>';
+    if(!a.length){
+      h += '<div class="finish"><h2>لسه مرفعتش حاجة</h2>'
+        + '<p class="small">اكتب صفحة في محرر الحصص أو في محرر الأكواد، ودوس «ارفع». اللينك هيتحفظ هنا على طول، وتقدر ترجعله في أي وقت.</p>'
+        + '<div class="nav"><a class="btn primary" href="#/editor">افتح محرر الحصص</a><a class="btn" href="#/code">محرر أكواد</a></div></div>';
+      app.innerHTML = h;
+      window.scrollTo(0,0);
+      return;
+    }
+    h += '<div class="uplist">';
+    for(var i=0;i<a.length;i++){ h += upCard(a[i]); }
+    h += '</div>';
+    h += '<div class="nav"><a class="btn" href="#/">كل الحصص</a><a class="btn" href="#/editor">محرر الحصص</a></div>';
+    app.innerHTML = h;
+
+    app.querySelectorAll(".upcard").forEach(function(card){
+      card.addEventListener("click", function(ev){
+        var t = ev.target;
+        if(t && t.getAttribute && t.getAttribute("data-stop")) return;
+        var u = card.getAttribute("data-open");
+        if(u) window.open(u, "_blank", "noopener");
+      });
+    });
+    app.querySelectorAll("[data-copy]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        copyText(btn.getAttribute("data-copy"), "اتنسخ اللينك ✓");
+      });
+    });
+    app.querySelectorAll("[data-recheck]").forEach(function(btn){
+      btn.addEventListener("click", function(){
+        var u = btn.getAttribute("data-recheck"), a = upList();
+        for(var i=0;i<a.length;i++){ if(a[i] && a[i].url === u){ a[i].status = "pending"; a[i].tries = 0; } }
+        upSave(a); viewUploads(); upKick();
+      });
+    });
+    upKick();
+    window.scrollTo(0,0);
+  }
+
   /* ---------- محرر الأكواد (وحدة جاهزة جوه iframe) ---------- */
   var NAME_KEY = "awal-safha-name";
   function kidName(){
@@ -537,13 +691,34 @@ button{font-family:inherit}
     var nm0 = kidName();
     topmeta.textContent = nm0 ? ("مشروع " + nm0) : "محرر أكواد";
     document.title = "محرر أكواد — أول صفحة";
-    app.innerHTML = '<div class="codescreen"><div class="codetip">مساحة أكبر للشغل بعد الحصص — ملفات كتير، ومعاينة جنب الكود</div><iframe id="codeframe" title="محرر أكواد" src="editor/index.html?embed=1" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
+    app.innerHTML = '<div class="codescreen"><div class="codetip"><span>مساحة أكبر للشغل بعد الحصص — ملفات كتير، ومعاينة جنب الكود</span><a href="#/uploads">شوف كل مرفوعاتك</a></div><iframe id="codeframe" title="محرر أكواد" src="editor/index.html?embed=1" sandbox="allow-scripts allow-same-origin allow-forms allow-modals allow-popups allow-downloads"></iframe></div>';
     var fr = document.getElementById("codeframe");
     fr.addEventListener("load", function(){
       var nm = kidName();
       try {
         if(fr.contentWindow){
           var w = fr.contentWindow;
+          /* نسمع رفع الموديول من غير ما نلمس الموديول: نلفّ fetch بتاعه ونقرا الرد */
+          try {
+            if(!w.__awalUpHook && typeof w.fetch === "function"){
+              w.__awalUpHook = true;
+              var origFetch = w.fetch;
+              w.fetch = function(input, init){
+                var u = (typeof input === "string") ? input : ((input && input.url) || "");
+                var p = origFetch.apply(w, arguments);
+                if(u.indexOf("kids-upload") > -1 && init && typeof init.body === "string"){
+                  var nm = "";
+                  try { nm = (JSON.parse(init.body).name || ""); } catch(e){}
+                  p.then(function(res){
+                    res.clone().json().then(function(d){
+                      if(d && d.ok && d.url) upAdd(nm || kidName(), d.url, d.slug);
+                    }).catch(function(){});
+                  }).catch(function(){});
+                }
+                return p;
+              };
+            }
+          } catch(e){}
           w.postMessage({type:"editor:embed", on:true}, "*");
           w.postMessage({type:"editor:name", name:nm}, "*");
           if(w.EditorModule){
@@ -677,9 +852,11 @@ button{font-family:inherit}
         + '<p class="small" style="margin:0 0 8px">ده لينكك إنت. لو عدّلت صفحتك ورفعتها تاني بنفس الاسم، نفس اللينك بيتحدّث — مش بيتغير.</p>'
         + '<p class="small" style="margin:0 0 10px">أول مرة الصفحة بتاخد من ٢٥ لـ ٤٠ ثانية لحد ما تفتح. استنى شوية وجرّب اللينك.</p>'
         + '<div class="ed-actions"><button type="button" class="run" id="upshare">ابعت اللينك على واتساب ⤴</button>'
-        + '<button type="button" id="upcopy">انسخ اللينك</button></div>';
+        + '<button type="button" id="upcopy">انسخ اللينك</button>'
+        + '<button type="button" id="upsee">شوف كل مرفوعاتك</button></div>';
       document.getElementById("upshare").addEventListener("click", function(){ shareLink(d.url); });
       document.getElementById("upcopy").addEventListener("click", function(){ copyText(d.url, "اتنسخ اللينك ✓"); });
+      document.getElementById("upsee").addEventListener("click", function(){ location.hash = "#/uploads"; });
     }
 
     goBtn.addEventListener("click", function(){
@@ -700,7 +877,7 @@ button{font-family:inherit}
         goBtn.disabled = false;
         syncBtn();
         var d = res.body;
-        if(res.status === 200 && d && d.ok && d.url){ showOk(d); return; }
+        if(res.status === 200 && d && d.ok && d.url){ upAdd(name, d.url, d.slug); showOk(d); return; }
         if(res.status === 413){ msg.textContent = ERR_MSG.too_big; return; }
         if(res.status === 429){ msg.textContent = ERR_MSG.rate_limited; return; }
         msg.textContent = upError(d);
@@ -1294,6 +1471,7 @@ button{font-family:inherit}
     document.body.classList.toggle("code-mode", cm);
     setTopH();
     if(hash.indexOf("#/code") === 0){ viewCode(); return; }
+    if(hash.indexOf("#/uploads") === 0){ viewUploads(); return; }
     if(hash.indexOf("#/editor") === 0){ viewEditor(); return; }
     var mt = hash.match(/^#\/lesson\/(\d+)\/test/);
     if(mt){ viewLessonTest(+mt[1]); return; }
