@@ -1,5 +1,5 @@
 /* أول صفحة — service worker: كل حاجة متخزنة، فالتطبيق يفتح من غير نت. */
-var CACHE = "awal-safha-v6";
+var CACHE = "awal-safha-v7";
 var ASSETS = [
   "./",
   "./index.html",
@@ -9,7 +9,12 @@ var ASSETS = [
   "./icon-512.png",
   "./icon-maskable-512.png",
   "./apple-touch-icon-180.png",
-  "./photo.png"
+  "./photo.png",
+  "./editor/index.html",
+  "./editor/editor.css",
+  "./editor/editor.js",
+  "./editor/icon.svg",
+  "./editor/manifest.webmanifest"
 ];
 var EXTRA = [];
 
@@ -49,6 +54,23 @@ self.addEventListener("fetch", function (e) {
         });
       }).catch(function () { return new Response("", { status: 504 }); }));
     }
+    return;
+  }
+
+  // ملفات محرر الأكواد: تتخدم من الكاش زي ما هي (مش شل التطبيق)
+  if (url.pathname.indexOf("/editor/") > -1) {
+    e.respondWith((async function () {
+      var c = await caches.open(CACHE);
+      var hit = await c.match(req, { ignoreSearch: true });
+      if (hit) return hit;
+      try {
+        var res = await fetch(req);
+        if (res && res.ok) c.put(req, res.clone());
+        return res;
+      } catch (err) {
+        return (await c.match("./editor/index.html")) || new Response("", { status: 504 });
+      }
+    })());
     return;
   }
 
