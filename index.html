@@ -239,9 +239,17 @@ button{font-family:inherit}
 .upchip.pending{color:var(--gold);border-color:rgba(255,207,107,.45);background:rgba(255,207,107,.10)}
 .upchip.live{color:#bff5e1;border-color:rgba(110,231,183,.45);background:rgba(110,231,183,.12)}
 .upchip.slow{color:var(--muted);border-color:var(--line);background:rgba(255,255,255,.04)}
+.upchip.sending{color:#cfe0ff;border-color:rgba(111,155,255,.5);background:rgba(111,155,255,.14)}
+.upchip.fail{color:#ffc9c9;border-color:rgba(255,120,120,.45);background:rgba(255,120,120,.12)}
+.upbanner{display:flex;align-items:center;gap:9px;margin:14px 0 0;padding:11px 13px;border-radius:14px;
+  border:1px solid rgba(111,155,255,.4);background:rgba(111,155,255,.12);font-size:14px;color:#dbe6ff;line-height:1.6}
+.upbanner .dot{width:9px;height:9px;border-radius:50%;background:#7fa8ff;flex:0 0 auto;animation:upblink 1s ease-in-out infinite}
+@keyframes upblink{0%,100%{opacity:.25}50%{opacity:1}}
 .uplink{font-family:ui-monospace,Consolas,monospace;font-size:12.5px;color:#cfe0ff;direction:ltr;text-align:left;margin-top:6px;word-break:break-all;line-height:1.6}
 .upmeta{font-size:13px;color:var(--muted);margin-top:5px}
 .upnote{font-size:13.5px;color:var(--gold);margin-top:7px;line-height:1.6}
+.upnote.ok{color:#bff5e1}
+.upnote.bad{color:#ffc9c9}
 .upacts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
 .upacts .btn{flex:1 1 130px;padding:10px 12px;font-size:14.5px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);text-align:center;text-decoration:none;cursor:pointer;font-family:inherit}
 .tile .tt{display:block;font-weight:800;font-size:17px;color:#fff}
@@ -553,27 +561,77 @@ button{font-family:inherit}
   var UP_WAIT_TRIES = 24;      /* ~ دقيقتين: كل ٥ ثواني */
   var UP_WAIT_MS = 5000;
 
-  function upList(){
-    try { var a = JSON.parse(localStorage.getItem(UP_KEY) || "[]"); return Array.isArray(a) ? a : []; }
-    catch(e){ return []; }
-  }
+  function upNewId(){ return "u" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function upSave(a){ try { localStorage.setItem(UP_KEY, JSON.stringify(a.slice(0, 80))); } catch(e){} }
+  function upList(){
+    var a;
+    try { a = JSON.parse(localStorage.getItem(UP_KEY) || "[]"); } catch(e){ a = []; }
+    if(!Array.isArray(a)) a = [];
+    var dirty = false;
+    for(var i=0;i<a.length;i++){
+      var r = a[i];
+      if(!r || typeof r !== "object"){ a.splice(i, 1); i--; dirty = true; continue; }
+      if(!r.id){ r.id = upNewId(); dirty = true; }
+      if(!r.status){ r.status = r.url ? "pending" : "failed"; dirty = true; }
+    }
+    if(dirty) upSave(a);
+    return a;
+  }
+
+  /* الرفع بيبدأ على طول: السجل بيتحفظ قبل ما السيرفر يرد، عشان يبان في «مرفوعاتي» فورًا */
+  function upStart(name){
+    var a = upList();
+    var rec = {id: upNewId(), name: (name || "").trim(), url: "", slug: "", at: Date.now(), status: "sending", tries: 0};
+    a.unshift(rec);
+    upSave(a);
+    upTouch();
+    return rec.id;
+  }
+  function upSetUrl(id, url, slug){
+    var a = upList();
+    for(var i=0;i<a.length;i++){
+      if(a[i] && a[i].id === id){ a[i].url = String(url); a[i].slug = slug || ""; a[i].status = "pending"; a[i].tries = 0; }
+    }
+    upSave(a);
+    upKick();
+    upTouch();
+  }
+  function upFail(id, why){
+    var a = upList();
+    for(var i=0;i<a.length;i++){ if(a[i] && a[i].id === id){ a[i].status = "failed"; a[i].why = why || ""; } }
+    upSave(a);
+    upTouch();
+  }
+  /* التطبيق اتقفل والرفع كان لسه شغال؟ الطلب مات مع الصفحة — نعلّم السجل بدل ما يفضل «بيترفع» للأبد */
+  function upRecover(){
+    var a = upList(), dirty = false;
+    for(var i=0;i<a.length;i++){
+      if(a[i].status === "sending"){
+        a[i].status = "failed";
+        a[i].why = "الرفع اتقطع قبل ما يخلص (التطبيق اتقفل). جرّب ترفع تاني من المحرر.";
+        dirty = true;
+      }
+    }
+    if(dirty) upSave(a);
+  }
+  function upTouch(){ if(location.hash.indexOf("#/uploads") === 0) viewUploads(); }
 
   function upAdd(name, url, slug){
     if(!url) return;
     var a = upList(), i = -1;
     for(var k=0;k<a.length;k++){ if(a[k] && a[k].url === url){ i = k; break; } }
-    var rec = {name: (name||"").trim(), url: String(url), slug: slug||"", at: (i>-1 ? (a[i].at||Date.now()) : Date.now()), status: "pending", tries: 0};
+    var rec = {id: (i>-1 && a[i].id) ? a[i].id : upNewId(), name: (name||"").trim(), url: String(url), slug: slug||"",
+               at: (i>-1 ? (a[i].at||Date.now()) : Date.now()), status: "pending", tries: 0};
     if(i>-1) a[i] = rec; else a.unshift(rec);
     upSave(a);
     upKick();
-    if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+    upTouch();
   }
-  function upMark(url, status){
+  function upMark(id, status){
     var a = upList();
-    for(var i=0;i<a.length;i++){ if(a[i] && a[i].url === url){ a[i].status = status; if(status === "live") a[i].liveAt = Date.now(); } }
+    for(var i=0;i<a.length;i++){ if(a[i] && a[i].id === id){ a[i].status = status; if(status === "live") a[i].liveAt = Date.now(); } }
     upSave(a);
-    if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+    upTouch();
   }
   function upProbe(url){
     var sep = url.indexOf("?") > -1 ? "&" : "?";
@@ -581,7 +639,7 @@ button{font-family:inherit}
       .then(function(r){ return !!r.ok; })
       .catch(function(){ return false; });
   }
-  function upPending(){ return upList().filter(function(u){ return u && u.status === "pending"; }); }
+  function upPending(){ return upList().filter(function(u){ return u && u.status === "pending" && u.url; }); }
   function upKick(){ if(upTimer || upBusy || !upPending().length) return; upTimer = setTimeout(upTick, 1500); }
   function upTick(){
     upTimer = null;
@@ -590,10 +648,10 @@ button{font-family:inherit}
     upBusy = true;
     Promise.all(pend.map(function(u){
       return upProbe(u.url).then(function(ok){
-        if(ok){ upMark(u.url, "live"); return; }
+        if(ok){ upMark(u.id, "live"); return; }
         var a = upList();
         for(var i=0;i<a.length;i++){
-          if(a[i] && a[i].url === u.url){
+          if(a[i] && a[i].id === u.id){
             a[i].tries = (a[i].tries||0) + 1;
             if(a[i].tries >= UP_WAIT_TRIES) a[i].status = "slow";
           }
@@ -603,8 +661,47 @@ button{font-family:inherit}
     })).then(function(){
       upBusy = false;
       if(upPending().length) upTimer = setTimeout(upTick, UP_WAIT_MS);
-      if(location.hash.indexOf("#/uploads") === 0) viewUploads();
+      upTouch();
     });
+  }
+
+  /* ---------- الرفع نفسه: طلب واحد، ومن غير ما الشاشة تستنى ---------- */
+  var UP_ERR = {
+    bad_name: "الاسم مش مقبول. اكتب اسمك بالحروف، من غير رموز غريبة.",
+    missing_html: "الصفحة فاضية. اكتب حاجة في index.html الأول.",
+    invalid_json: "حصلت مشكلة في الطلب. جرّب تاني.",
+    too_big: "الصفحة كبيرة قوي على الرفع. شيل شوية صور أو كلام وجرّب تاني.",
+    rate_limited: "في رفعات كتير ورا بعض. استنى دقيقة وجرّب تاني.",
+    publish_failed: "السيرفر مقدرش ينشر الصفحة دلوقتي. جرّب تاني بعد شوية."
+  };
+  function upErrorMsg(status, d){
+    if(status === 413) return UP_ERR.too_big;
+    if(status === 429) return UP_ERR.rate_limited;
+    var code = d && d.error;
+    return UP_ERR[code] || "الرفع ماقبلش. جرّب تاني بعد شوية.";
+  }
+  function postUpload(name, html, css){
+    return fetch(UPLOAD_URL, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({name: name, html: html, css: css})
+    }).then(function(r){
+      return r.json().then(function(d){ return {status: r.status, body: d}; },
+                          function(){ return {status: r.status, body: null}; });
+    });
+  }
+  function netErrMsg(){
+    return (navigator.onLine === false)
+      ? "مفيش نت. الرفع محتاج نت — جرّب تاني لما النت يرجع."
+      : "مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني.";
+  }
+  /* رفع الصفحة من محرر الحصص: بنسجّل السجل ونروح لـ «مرفوعاتي» على طول، والطلب بيكمل في الخلفية */
+  function uploadPage(id, name, html, css){
+    postUpload(name, html, css).then(function(res){
+      var d = res.body;
+      if(res.status === 200 && d && d.ok && d.url){ upSetUrl(id, d.url, d.slug); return; }
+      upFail(id, upErrorMsg(res.status, d));
+    }).catch(function(){ upFail(id, netErrMsg()); });
   }
 
   function upTime(ts){
@@ -620,20 +717,31 @@ button{font-family:inherit}
   function upChip(u){
     if(u.status === "live") return '<span class="upchip live">شغال</span>';
     if(u.status === "slow") return '<span class="upchip slow">لسه مفتحش</span>';
+    if(u.status === "failed") return '<span class="upchip fail">الرفع ماقبلش</span>';
+    if(u.status === "sending") return '<span class="upchip sending">بيترفع</span>';
     return '<span class="upchip pending">بيجهز</span>';
   }
   function upCard(u){
-    var h = '<div class="upcard" data-open="' + esc(u.url) + '">'
-      + '<div class="uprow"><span class="upname">' + esc(u.name || "من غير اسم") + '</span>' + upChip(u) + '</div>'
-      + '<div class="uplink">' + esc(u.url) + '</div>'
-      + '<div class="upmeta">' + upTime(u.at) + '</div>';
-    if(u.status === "slow"){
+    var h = '<div class="upcard" data-open="' + esc(u.url || "") + '">'
+      + '<div class="uprow"><span class="upname">' + esc(u.name || "من غير اسم") + '</span>' + upChip(u) + '</div>';
+    if(u.url) h += '<div class="uplink">' + esc(u.url) + '</div>';
+    h += '<div class="upmeta">' + upTime(u.at) + '</div>';
+    if(u.status === "sending"){
+      h += '<div class="upnote ok">بيترفع دلوقتي. تقدر تخرج من الشاشة دي أو ترجع للحصص — الرفع بيكمل لوحده، واللينك هيظهر هنا أول ما يوصل.</div>';
+    } else if(u.status === "pending"){
+      h += '<div class="upnote ok">اللينك محفوظ. الصفحة بتفتح على النت — بتتحول لوحدها لـ «شغال» أول ما تشتغل.</div>';
+    } else if(u.status === "slow"){
       h += '<div class="upnote">الصفحة لسه مفتحتش على النت. الرفع نفسه نجح — جرّب اللينك بعد شوية، أو دوس «اتأكد تاني».</div>';
+    } else if(u.status === "failed"){
+      h += '<div class="upnote bad">' + esc(u.why || "الرفع ماوصلش للسيرفر. جرّب تاني.") + '</div>';
     }
-    h += '<div class="upacts"><a class="btn" href="' + esc(u.url) + '" target="_blank" rel="noopener" data-stop="1">افتح اللينك ↗</a>'
-      + '<button type="button" class="btn" data-copy="' + esc(u.url) + '" data-stop="1">انسخ اللينك</button>';
-    if(u.status === "slow"){
-      h += '<button type="button" class="btn" data-recheck="' + esc(u.url) + '" data-stop="1">اتأكد تاني</button>';
+    h += '<div class="upacts">';
+    if(u.url){
+      h += '<a class="btn" href="' + esc(u.url) + '" target="_blank" rel="noopener" data-stop="1">افتح اللينك ↗</a>'
+        + '<button type="button" class="btn" data-copy="' + esc(u.url) + '" data-stop="1">انسخ اللينك</button>';
+      if(u.status === "slow") h += '<button type="button" class="btn" data-recheck="' + esc(u.id) + '" data-stop="1">اتأكد تاني</button>';
+    } else if(u.status === "failed"){
+      h += '<a class="btn" href="#/editor" data-stop="1">جرّب ترفع تاني</a>';
     }
     h += '</div></div>';
     return h;
@@ -642,8 +750,15 @@ button{font-family:inherit}
     topmeta.textContent = "مرفوعاتي";
     document.title = "مرفوعاتي — أول صفحة";
     var a = upList();
+    var sending = 0, pending = 0;
+    for(var q=0;q<a.length;q++){ if(a[q].status === "sending") sending++; else if(a[q].status === "pending") pending++; }
     var h = '<header class="hero"><span class="kicker">مرفوعاتي</span><h1>الصفحات اللي رفعتها</h1>'
-      + '<p class="goal">كل صفحة رفعتها من التطبيق، باسمها ولينكها. «بيجهز» معناها الصفحة لسه بتفتح على النت، و«شغال» معناها جاهزة.</p></header>';
+      + '<p class="goal">كل صفحة رفعتها من التطبيق، باسمها ولينكها. «بيترفع» معناها الطلب لسه رايح للسيرفر، «بيجهز» معناها اللينك وصل والصفحة بتفتح، و«شغال» معناها جاهزة.</p></header>';
+    if(sending){
+      h += '<div class="upbanner"><span class="dot"></span><span>فيه صفحة بتترفع دلوقتي. سيبك من الشاشة دي براحتك — الرفع بيكمل في الخلفية واللينك هيتحفظ هنا.</span></div>';
+    } else if(pending){
+      h += '<div class="upbanner"><span class="dot"></span><span>اللينك محفوظ، والصفحة بتفتح على النت. بتتحول لـ «شغال» لوحدها.</span></div>';
+    }
     if(!a.length){
       h += '<div class="finish"><h2>لسه مرفعتش حاجة</h2>'
         + '<p class="small">اكتب صفحة في محرر الحصص أو في محرر الأكواد، ودوس «ارفع». اللينك هيتحفظ هنا على طول، وتقدر ترجعله في أي وقت.</p>'
@@ -674,7 +789,7 @@ button{font-family:inherit}
     app.querySelectorAll("[data-recheck]").forEach(function(btn){
       btn.addEventListener("click", function(){
         var u = btn.getAttribute("data-recheck"), a = upList();
-        for(var i=0;i<a.length;i++){ if(a[i] && a[i].url === u){ a[i].status = "pending"; a[i].tries = 0; } }
+        for(var i=0;i<a.length;i++){ if(a[i] && a[i].id === u){ a[i].status = "pending"; a[i].tries = 0; } }
         upSave(a); viewUploads(); upKick();
       });
     });
@@ -705,17 +820,31 @@ button{font-family:inherit}
               var origFetch = w.fetch;
               w.fetch = function(input, init){
                 var u = (typeof input === "string") ? input : ((input && input.url) || "");
-                var p = origFetch.apply(w, arguments);
                 if(u.indexOf("kids-upload") > -1 && init && typeof init.body === "string"){
-                  var nm = "";
-                  try { nm = (JSON.parse(init.body).name || ""); } catch(e){}
-                  p.then(function(res){
-                    res.clone().json().then(function(d){
-                      if(d && d.ok && d.url) upAdd(nm || kidName(), d.url, d.slug);
-                    }).catch(function(){});
-                  }).catch(function(){});
+                  /* بناخد الطلب بنفسه بدل ما نسيب الـ iframe يبعته: كده الرفع بيكمل
+                     حتى لو الطفل ساب المحرر أو الشاشة اتغيّرت */
+                  var nm = "", hh = "", cc = "";
+                  try { var b = JSON.parse(init.body); nm = b.name || ""; hh = b.html || ""; cc = b.css || ""; } catch(e){}
+                  var who = nm || kidName();
+                  var id = upStart(who);
+                  location.hash = "#/uploads";
+                  return postUpload(who, hh, cc).then(function(res){
+                    var d = res.body;
+                    if(res.status === 200 && d && d.ok && d.url){
+                      upSetUrl(id, d.url, d.slug);
+                      try { return new w.Response(JSON.stringify(d), {status: 200, headers: {"Content-Type": "application/json"}}); }
+                      catch(e){ return {ok: true, status: 200, json: function(){ return Promise.resolve(d); }}; }
+                    }
+                    upFail(id, upErrorMsg(res.status, d));
+                    var bad = d || {ok: false, error: "publish_failed"};
+                    try { return new w.Response(JSON.stringify(bad), {status: res.status || 500, headers: {"Content-Type": "application/json"}}); }
+                    catch(e){ throw new Error("HTTP " + res.status); }
+                  }, function(){
+                    upFail(id, netErrMsg());
+                    throw new Error("network");
+                  });
                 }
-                return p;
+                return origFetch.apply(w, arguments);
               };
             }
           } catch(e){}
@@ -765,7 +894,7 @@ button{font-family:inherit}
     if(UPLOAD_URL){
       h += '<section class="memo" id="upload" style="background:rgba(111,155,255,.08);border-color:rgba(111,155,255,.32)">'
         + '<h2 style="color:var(--blue)">ارفع صفحتك على النت</h2>'
-        + '<p class="small" style="margin:0 0 10px">اكتب اسمك، ودوس «ارفع الصفحة». هيطلعلك لينك على طول تبعته لأي حد. الرفع لوحده محتاج نت — باقي التطبيق شغال من غير نت.</p>'
+        + '<p class="small" style="margin:0 0 10px">اكتب اسمك، ودوس «ارفع الصفحة». هنوديك على «مرفوعاتي» على طول، والرفع بيكمل لوحده في الخلفية — حتى لو خرجت من الشاشة أو من التطبيق. الرفع لوحده محتاج نت — باقي التطبيق شغال من غير نت.</p>'
         + '<label class="small" for="upname" style="display:block;margin-bottom:6px">اسمك</label>'
         + '<input id="upname" type="text" autocomplete="off" placeholder="اكتب اسمك" style="width:100%;min-height:46px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:inherit;font-size:16px;padding:10px 12px">'
         + '<div class="ed-actions"><button type="button" class="run" id="upgo">ارفع الصفحة ↑</button></div>'
@@ -827,18 +956,6 @@ button{font-family:inherit}
       });
     }
 
-    var ERR_MSG = {
-      bad_name: "الاسم مش مقبول. اكتب اسمك بالحروف، من غير رموز غريبة.",
-      missing_html: "الصفحة فاضية. اكتب حاجة في index.html الأول.",
-      invalid_json: "حصلت مشكلة في الطلب. جرّب تاني.",
-      too_big: "الصفحة كبيرة قوي على الرفع. شيل شوية صور أو كلام وجرّب تاني.",
-      rate_limited: "في رفعات كتير ورا بعض. استنى دقيقة وجرّب تاني.",
-      publish_failed: "السيرفر مقدرش ينشر الصفحة دلوقتي. جرّب تاني بعد شوية."
-    };
-    function upError(d){
-      var code = d && d.error;
-      return ERR_MSG[code] || "الرفع ماقبلش. جرّب تاني بعد شوية.";
-    }
     var nameEl = document.getElementById("upname");
     var goBtn = document.getElementById("upgo");
     var msg = document.getElementById("upmsg");
@@ -865,29 +982,10 @@ button{font-family:inherit}
       try { localStorage.setItem(NAME_KEY, name); } catch(e){}
       if(navigator.onLine === false){ msg.textContent = "مفيش نت. الرفع لوحده محتاج نت — باقي التطبيق شغال من غيره."; return; }
       var w = workState();
-      msg.textContent = "بترفع...";
-      goBtn.disabled = true;
-      fetch(UPLOAD_URL, {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({name: name, html: forPreview(w.html), css: w.css})
-      }).then(function(r){
-        return r.json().then(function(d){ return {status:r.status, body:d}; }, function(){ return {status:r.status, body:null}; });
-      }).then(function(res){
-        goBtn.disabled = false;
-        syncBtn();
-        var d = res.body;
-        if(res.status === 200 && d && d.ok && d.url){ upAdd(name, d.url, d.slug); showOk(d); return; }
-        if(res.status === 413){ msg.textContent = ERR_MSG.too_big; return; }
-        if(res.status === 429){ msg.textContent = ERR_MSG.rate_limited; return; }
-        msg.textContent = upError(d);
-      }).catch(function(){
-        goBtn.disabled = false;
-        syncBtn();
-        msg.textContent = (navigator.onLine === false)
-          ? "مفيش نت. الرفع لوحده محتاج نت — باقي التطبيق شغال من غيره."
-          : "مش قادر أوصل للسيرفر. اتأكد من النت وجرّب تاني.";
-      });
+      /* السجل بيتحفظ الأول، وبعدها بنروح لـ «مرفوعاتي» على طول — الطلب بيكمل لوحده */
+      var id = upStart(name);
+      location.hash = "#/uploads";
+      uploadPage(id, name, forPreview(w.html), w.css);
     });
 
     run();
@@ -1483,6 +1581,7 @@ button{font-family:inherit}
     viewHome();
   }
   window.addEventListener("hashchange", route);
+  upRecover();
   route();
 
   /* ---------- السيرفس وركر ---------- */
