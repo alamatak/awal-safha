@@ -223,6 +223,7 @@ button{font-family:inherit}
 .tiles{display:grid;grid-template-columns:1fr 1fr;gap:11px;margin:16px 0 0}
 .tile{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);
   border-radius:16px;padding:14px}
+.tiles .tile.ed{grid-column:1/-1}
 .tile .tt{display:block;font-weight:800;font-size:17px;color:#fff}
 .tile .ts{display:block;font-size:14px;color:var(--muted);margin-top:2px}
 .tile .tv{display:block;font-size:22px;font-weight:800;color:var(--gold);margin-top:6px;line-height:1.4}
@@ -275,6 +276,34 @@ button{font-family:inherit}
 .missing{background:rgba(255,120,120,.09);border:1px solid rgba(255,120,120,.32);border-radius:12px;padding:10px 14px;margin:10px 0}
 .missing ul{margin:6px 0 0;padding-inline-start:20px}
 .missing li{margin:4px 0;font-size:16px}
+/* ================= سطح المكتب ================= */
+@media (min-width:1000px){
+  .wrap{max-width:1120px;padding:0 28px}
+  .top .wrap{padding:10px 28px}
+  h1{font-size:40px}
+  .goal{font-size:18px}
+  /* الرئيسية */
+  .cards{grid-template-columns:1fr 1fr;gap:13px}
+  .tiles{grid-template-columns:repeat(3,1fr)}
+  .tiles .tile.ed{grid-column:auto}
+  .tile{padding:16px 18px}
+  /* الحصة: المحتوى + عمود جانبي لاصق */
+  .lesson-grid{display:grid;grid-template-columns:minmax(0,1fr) 336px;gap:32px;align-items:start;margin-top:4px}
+  .lesson-main{min-width:0}
+  .lesson-side{position:sticky;top:70px}
+  /* المحرر والمهام: الكود جنب المعاينة */
+  .split{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,384px);gap:26px;align-items:start}
+  .split>.ed-main{min-width:0}
+  .split>.ed-side{position:sticky;top:70px}
+  .split .phone{max-width:none;margin:0}
+  .split .phone iframe{height:clamp(420px,calc(100vh - 400px),720px)}
+  .split .ed-code{min-height:clamp(420px,calc(100vh - 400px),720px)}
+  .eds.split{margin-top:22px}
+  /* الاختبارات والرفع: عمود قراية مريح */
+  .qwrap{max-width:860px;margin-inline:auto}
+  .qwrap.taskwide{max-width:1120px}
+  #upload{max-width:780px;margin-inline:auto}
+}
 </style>
 </head>
 <body>
@@ -327,7 +356,7 @@ button{font-family:inherit}
     h += '<div class="tiles">'
        + '<a class="tile xp" href="#/quiz"><span class="tt">اختبار</span><span class="ts">اختار حصص وتعالى نشوف</span><span class="tv">'+ar(st.xp)+' XP</span></a>'
        + '<a class="tile mis" href="#/mistakes"><span class="tt">غلطاتي</span><span class="ts">راجع اللي غلطت فيه</span><span class="tv">'+ar(st.wrong.length)+'</span></a>'
-       + '<a class="tile" href="#/editor" style="grid-column:1/-1"><span class="tt">المحرر</span><span class="ts">اكتب صفحتك في ملفين، وشوفها، وابعتها</span><span class="tv">✎</span></a>'
+       + '<a class="tile ed" href="#/editor"><span class="tt">المحرر</span><span class="ts">اكتب صفحتك في ملفين، وشوفها، وابعتها</span><span class="tv">✎</span></a>'
        + '</div>';
     h += '<div class="cards">';
     for(var i=0;i<LESSONS.length;i++){
@@ -389,13 +418,16 @@ button{font-family:inherit}
 
     var h = '<header class="hero"><span class="kicker">الحصة ' + ar(n) + ' من ' + ar(LESSONS.length) + '</span>'
       + '<h1>' + esc(L.title) + '</h1><p class="goal">' + esc(L.goal) + '</p></header>';
+    h += '<div class="lesson-grid"><div class="lesson-main">';
     h += head;
     h += partsHTML(L);
     h += tail;
+    h += '</div><aside class="lesson-side">';
     h += memoHTML(L);
     h += '<section class="finish" style="border-color:rgba(111,155,255,.3)"><h2 style="font-size:20px">عايز تكتب بإيدك؟</h2>'
       + '<p class="small">المحرر بقى شاشة لوحده: ملفين، ومعاينة، وزرار تبعتها بيه. افتحه وجرّب اللي اتعلمته.</p>'
       + '<div class="nav"><a class="btn primary" href="#/editor">افتح المحرر ✎</a></div></section>';
+    h += '</aside></div>';
     h += finishHTML(n);
     app.innerHTML = h;
 
@@ -491,7 +523,8 @@ button{font-family:inherit}
     var tabs = [{id:'html',label:'index.html'},{id:'css',label:'style.css'},{id:'single',label:'ملف واحد'}];
     var h = '<header class="hero"><span class="kicker">المحرر</span><h1>اكتب صفحتك</h1>'
       + '<p class="goal">صفحتك بقت ملفين: <code>index.html</code> فيه الكلام، و<code>style.css</code> فيه الشكل. تقدر تفتح كل واحد لوحده، وتشوفهم مع بعض في «ملف واحد».</p></header>';
-    h += '<section class="eds" id="editor">';
+    h += '<section class="eds split" id="editor">';
+    h += '<div class="ed-main">';
     h += '<div class="ed-tabs">';
     for(var i=0;i<tabs.length;i++){
       h += '<button type="button" class="ed-tab'+(tabs[i].id === edTab ? ' on' : '')+'" data-tab="'+tabs[i].id+'">'+esc(tabs[i].label)+'</button>';
@@ -506,8 +539,11 @@ button{font-family:inherit}
       +  '<button type="button" id="edreset">رجّع الكود الأصلي</button>'
       +  '<button type="button" id="edsave">حفظ وشارك ⤴</button>'
       + '</div>';
+    h += '</div>';
+    h += '<div class="ed-side">';
     h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="edpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div>';
     h += '<p class="hint">المعاينة بتحط الملفين مع بعض عشان تشوف الصفحة زي ما هي. الزرار «حفظ وشارك» بيبعت الملف اللي إنت فاتحه بس — لو عايز تبعت الصفحة كاملة في ملف واحد، افتح تبويب «ملف واحد» وشارك.</p>';
+    h += '</div>';
     h += '</section>';
 
     if(UPLOAD_URL){
@@ -1080,10 +1116,10 @@ button{font-family:inherit}
     document.title = "اختبار الحصة " + ar(L.n) + " — أول صفحة";
     var t = lt.tasks[lt.tIdx];
     var buf = lt.buf[lt.tIdx];
-    var h = '<div class="qwrap">' + testMeta(L);
+    var h = '<div class="qwrap taskwide">' + testMeta(L);
     h += '<p class="qtext">' + esc(t.q) + '</p>';
     h += '<p class="hint">' + esc(t.hint || "") + '</p>';
-    h += '<div class="taskbox">';
+    h += '<div class="taskbox split"><div class="ed-main">';
     h += '<div class="ed-tabs">'
        + '<button type="button" class="ed-tab' + (buf.tab === 'html' ? ' on' : '') + '" data-ttab="html">index.html</button>'
        + '<button type="button" class="ed-tab' + (buf.tab === 'css' ? ' on' : '') + '" data-ttab="css">style.css</button>'
@@ -1093,7 +1129,7 @@ button{font-family:inherit}
         ? 'القواعد هنا بتتطبق على الصفحة اللي في تبويب index.html.'
         : 'الكلام هنا هو الصفحة. لو محتاج تغيّر الشكل، دوس تبويب style.css.') + '</p>';
     h += '<div class="ed-actions"><button type="button" class="run" id="tcheck">صحّح إجابتي ✓</button><button type="button" id="trun">شغّل وشوف</button></div>';
-    h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="tpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div></div>';
+    h += '</div><div class="ed-side"><div class="phone"><div class="phone-bar">صفحتك</div><iframe id="tpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div></div></div>';
 
     if(lt.miss && lt.miss.length){
       h += '<div class="missing"><b>لسه ناقص:</b><ul>';
