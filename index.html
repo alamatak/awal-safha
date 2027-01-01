@@ -406,6 +406,7 @@ button{font-family:inherit}
       +  '<button type="button" id="edcopy">نسخ الكل</button>'
       +  '<button type="button" id="edclear">مسح الكل</button>'
       +  '<button type="button" id="edreset">رجّع الكود الأصلي</button>'
+      +  '<button type="button" id="edsave">حفظ وشارك ⤴</button>'
       + '</div>';
     h += '<div class="phone"><div class="phone-bar">صفحتك</div><iframe id="edpv" title="معاينة صفحتك" sandbox="allow-scripts allow-modals allow-forms"></iframe></div>';
     h += '<p class="hint">المعاينة دي شبه شاشة موبايل. اللي بتشوفه هنا هو اللي هيظهر للي يفتح صفحتك.</p>';
@@ -482,6 +483,8 @@ button{font-family:inherit}
       run();
       toast("رجّعنا الكود الأصلي.");
     });
+    var saveBtn = document.getElementById("edsave");
+    if(saveBtn){ saveBtn.addEventListener("click", function(){ saveAndShare(ta.value); }); }
 
     var tabs = app.querySelectorAll(".ed-tab");
     for(var i=0;i<tabs.length;i++){
@@ -509,6 +512,37 @@ button{font-family:inherit}
     if(navigator.clipboard && navigator.clipboard.writeText){
       navigator.clipboard.writeText(txt).then(function(){ toast(okMsg); }, fallback);
     } else { fallback(); }
+  }
+
+  /* يحوّل اللي في المحرر لملف index.html حقيقي، ينزّله، وبعدها يفتح شير شيت النظام
+     لو المتصفح بيدعمه. جوه تطبيق أندرويد بنسلّم الشغل للنظام نفسه (أضمن بكتير). */
+  function saveAndShare(code){
+    var name = "index.html";
+    if(window.AndroidApp && window.AndroidApp.saveAndShare){
+      var res = null;
+      try{ res = JSON.parse(window.AndroidApp.saveAndShare(name, code)); }catch(e){ res = null; }
+      if(res && res.ok){ toast("الملف اتحفظ: " + res.path); }
+      else{ toast("مقدرتش أحفظ الملف" + (res && res.error ? ": " + res.error : "")); }
+      return;
+    }
+    var blob = new Blob([code], {type:"text/html;charset=utf-8"});
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = name; a.rel = "noopener";
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function(){ try{ URL.revokeObjectURL(url); }catch(e){} }, 60000);
+    var file = null;
+    try{ file = new File([blob], name, {type:"text/html"}); }catch(e){ file = null; }
+    if(file && navigator.share && navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file], title:name}).then(function(){
+        toast("الملف اتحمّل في التنزيلات، واتفتح الشير.");
+      }).catch(function(err){
+        if(err && err.name === "AbortError"){ toast("الملف اتحمّل في التنزيلات باسم index.html."); }
+        else{ toast("الملف اتحمّل في التنزيلات. الشير مش متاح هنا."); }
+      });
+    } else {
+      toast("الملف اتحمّل في التنزيلات باسم index.html.");
+    }
   }
 
   function wireCopy(){
